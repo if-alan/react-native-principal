@@ -94,6 +94,7 @@ RADAR_FILE=""
 for candidate in \
     "$(dirname "$0")/../../react-native-principal/skills/react-native-standards/references/stack-radar.md" \
     "$HOME/.claude/skills/react-native-standards/references/stack-radar.md" \
+    "$HOME/.cursor/skills/react-native-standards/references/stack-radar.md" \
     "$HOME/.cursor/skills-cursor/react-native-standards/references/stack-radar.md"; do
     if [ -f "$candidate" ]; then
         RADAR_FILE="$candidate"

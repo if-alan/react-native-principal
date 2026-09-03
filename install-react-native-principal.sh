@@ -160,9 +160,20 @@ install_cursor() {
     local CURSOR_DIR="$HOME/.cursor"
 
     echo "==> [cursor] Installing skills..."
+    mkdir -p "$CURSOR_DIR/skills"
     for skill in react-native-standards react-native-triage react-native-docs; do
-        echo "    → $CURSOR_DIR/skills-cursor/$skill"
-        ensure_symlink "$SCRIPT_DIR/skills/$skill" "$CURSOR_DIR/skills-cursor/$skill" "      "
+        echo "    → $CURSOR_DIR/skills/$skill"
+        ensure_symlink "$SCRIPT_DIR/skills/$skill" "$CURSOR_DIR/skills/$skill" "      "
+        # Remove leftover links from an earlier install into Cursor's bundled skills-cursor/ dir.
+        local stale="$CURSOR_DIR/skills-cursor/$skill"
+        if [ -L "$stale" ]; then
+            local current
+            current="$(readlink "$stale")"
+            if [ "$current" = "$SCRIPT_DIR/skills/$skill" ]; then
+                rm "$stale"
+                echo "      Removed stale bundled-dir link: $stale"
+            fi
+        fi
     done
 
     echo "==> [cursor] Installing agents..."

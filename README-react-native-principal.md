@@ -22,7 +22,7 @@ A self-contained toolkit that extends Claude Code, Cursor, and opencode with Pri
 
 | Capability | Claude Code | Cursor | opencode |
 |------------|-------------|--------|---------|
-| Skills (3) | `~/.claude/skills/` | `~/.cursor/skills-cursor/` | `~/.config/opencode/skill/` |
+| Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skill/` |
 | Agents (3) | `~/.claude/agents/` | `~/.cursor/agents/` | `~/.config/opencode/agents/` (copied, `mode: subagent`) |
 | Commands (4) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` |
 | Hook | `UserPromptSubmit` | `beforeSubmitPrompt` | `chat.message` plugin |
