@@ -5,8 +5,8 @@
 #
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
-#   Agents:   rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher
-#   Commands: /rn-triage, /rn-docs, /rn-scaffold, /rn-radar
+#   Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher
+#   Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar
 #   Hook:     detect-rn-context (UserPromptSubmit / beforeSubmitPrompt / chat.message)
 #
 # Strategy:
@@ -102,14 +102,14 @@ install_claude() {
 
     echo "==> [claude] Installing agents..."
     mkdir -p "$CLAUDE_DIR/agents"
-    for agent in rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CLAUDE_DIR/agents/$agent.md"
         ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CLAUDE_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [claude] Installing commands..."
     mkdir -p "$CLAUDE_DIR/commands"
-    for cmd in rn-triage rn-docs rn-scaffold rn-radar; do
+    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
         echo "    → $CLAUDE_DIR/commands/$cmd.md"
         ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$CLAUDE_DIR/commands/$cmd.md" "      "
     done
@@ -178,14 +178,14 @@ install_cursor() {
 
     echo "==> [cursor] Installing agents..."
     mkdir -p "$CURSOR_DIR/agents"
-    for agent in rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
         ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [cursor] Installing commands..."
     mkdir -p "$CURSOR_DIR/commands"
-    for cmd in rn-triage rn-docs rn-scaffold rn-radar; do
+    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
         echo "    → $CURSOR_DIR/commands/$cmd.md"
         ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$CURSOR_DIR/commands/$cmd.md" "      "
     done
@@ -235,24 +235,27 @@ install_opencode() {
         ensure_symlink "$SCRIPT_DIR/skills/$skill" "$OC_DIR/skill/$skill" "      "
     done
 
-    echo "==> [opencode] Installing agents (with mode: subagent frontmatter)..."
+    echo "==> [opencode] Installing agents..."
     mkdir -p "$OC_DIR/agents"
-    for agent in rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         local SRC="$SCRIPT_DIR/agents/$agent.md"
         local DEST="$OC_DIR/agents/$agent.md"
-        # Extract description from frontmatter for the opencode-compatible header
         local DESC=""
+        local MODE="subagent"
         DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
+        if [ "$agent" = "rn-principal" ]; then
+            MODE="primary"
+        fi
         {
-            printf -- '---\ndescription: %s\nmode: subagent\n---\n\n' "$DESC"
+            printf -- '---\ndescription: %s\nmode: %s\n---\n\n' "$DESC" "$MODE"
             body_of "$SRC"
         } > "$DEST"
-        echo "    Written: $DEST"
+        echo "    Written: $DEST (mode: $MODE)"
     done
 
     echo "==> [opencode] Installing commands..."
     mkdir -p "$OC_DIR/commands"
-    for cmd in rn-triage rn-docs rn-scaffold rn-radar; do
+    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
         local SRC="$SCRIPT_DIR/commands/$cmd.md"
         local DEST="$OC_DIR/commands/$cmd.md"
         local DESC=""
@@ -283,7 +286,7 @@ export const RnContextPlugin = async () => {
         if (!text || !RN_RE.test(text)) return
         output.parts.push({
           type: "text",
-          text: "SYSTEM NOTE [Principal React Native Engineer]: Load skill react-native-standards. Run /rn-triage before implementing. Read docs/MEMORIES.md if it exists.",
+          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. Read docs/MEMORIES.md if it exists.",
         })
       } catch {
         // never break the chat flow on hook failure
@@ -323,14 +326,15 @@ echo "==> Done! Principal React Native Engineer toolkit installed (target: $TARG
 echo ""
 echo "Installed:"
 echo "  Skills:   react-native-standards, react-native-triage, react-native-docs"
-echo "  Agents:   rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher"
-echo "  Commands: /rn-triage, /rn-docs, /rn-scaffold, /rn-radar"
+echo "  Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher"
+echo "  Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar"
 echo "  Hook:     detect-rn-context (auto-injects when working on RN projects)"
 echo ""
 echo "Restart Claude Code / Cursor / opencode to activate hooks and commands."
 echo ""
 echo "Quick start:"
 echo "  In a React Native project:"
+echo "    /rn                — route to the right workflow"
 echo "    /rn-docs           — analyse and document the codebase"
 echo "    /rn-triage <task>  — triage a change before implementing"
 echo "    /rn-scaffold <type> <name> — scaffold a new feature, screen, or hook"

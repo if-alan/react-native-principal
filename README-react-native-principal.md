@@ -9,9 +9,11 @@ A self-contained toolkit that extends Claude Code, Cursor, and opencode with Pri
 | `react-native-standards` | Skill | Architecture patterns, stack preferences, clean code, SOLID, performance, testing |
 | `react-native-triage` | Skill | Pre-implementation gate: classification, scope ceiling, quality floor, time-bomb guard |
 | `react-native-docs` | Skill | Discovery-before-authoring protocol, ownership markers, no-overwrite contract |
+| `rn-principal` | Agent | Orchestrator persona — routes RN work; spawn workers |
 | `rn-codebase-analyzer` | Agent | Analyzes one module/route group; returns structured YAML for docs merge |
 | `rn-standards-critic` | Agent | Post-implementation code review against standards and stack radar |
 | `rn-radar-researcher` | Agent | Researches one topic area and returns findings for radar review |
+| `/rn` | Command | Router — pick triage / docs / scaffold / radar |
 | `/rn-triage` | Command | Full triage workflow with memory gate and standards critique |
 | `/rn-docs` | Command | Documents a greenfield or brownfield project; parallel analysis |
 | `/rn-scaffold` | Command | Scaffolds features, screens, hooks, components with pre-write critique |
@@ -23,8 +25,8 @@ A self-contained toolkit that extends Claude Code, Cursor, and opencode with Pri
 | Capability | Claude Code | Cursor | opencode |
 |------------|-------------|--------|---------|
 | Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skill/` |
-| Agents (3) | `~/.claude/agents/` | `~/.cursor/agents/` | `~/.config/opencode/agents/` (copied, `mode: subagent`) |
-| Commands (4) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` |
+| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) |
+| Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` |
 | Hook | `UserPromptSubmit` | `beforeSubmitPrompt` | `chat.message` plugin |
 
 ## Installation
@@ -50,6 +52,7 @@ Idempotent — safe to run multiple times. Restart your AI tool after installati
 Open a React Native project and:
 
 ```
+/rn                            # route: triage / docs / scaffold / radar
 /rn-docs --brownfield          # Analyse and document an existing project
 /rn-docs --greenfield          # Start a new project doc set from requirements
 /rn-triage "add OTP screen"    # Triage a change before implementing it
@@ -57,6 +60,8 @@ Open a React Native project and:
 /rn-scaffold hook useOtp --feature auth        # Scaffold a new hook
 /rn-radar                      # Check for ecosystem updates (runs every 90 days)
 ```
+
+Or invoke `@rn-principal` and describe the task — the orchestrator picks the workflow.
 
 ## Project docs it creates
 

@@ -83,8 +83,8 @@ fi
 CONTEXT_LINES=()
 
 CONTEXT_LINES+=("SYSTEM NOTE [Principal React Native Engineer]:")
-CONTEXT_LINES+=("1. Load skill react-native-standards before writing code.")
-CONTEXT_LINES+=("2. Run /rn-triage before implementing any change (classification, scope, blast radius, quality floor).")
+CONTEXT_LINES+=("1. Act as agent rn-principal (orchestrator). Load skill react-native-standards.")
+CONTEXT_LINES+=("2. Run /rn-triage before implementing any change (or /rn to route).")
 CONTEXT_LINES+=("3. Only implement SCOPE_IN items from the triage report.")
 CONTEXT_LINES+=("4. Read docs/MEMORIES.md first if it exists — confirmed memories are ground truth.")
 

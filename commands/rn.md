@@ -1,0 +1,39 @@
+---
+name: rn
+description: Principal React Native Engineer entry point. Routes to /rn-triage, /rn-docs, /rn-scaffold, or /rn-radar. Use when starting any React Native / Expo task and you are not sure which command to run.
+category: workflow
+usage: /rn [triage|docs|scaffold|radar] [arguments]
+personas: [principal-rn-engineer]
+---
+
+# /rn
+
+Thin router. The Principal React Native Engineer orchestrator lives in `agents/rn-principal.md`. This command selects a workflow and then **follows that command file exactly**.
+
+---
+
+## Parse
+
+`$ARGUMENTS` first token:
+
+| Token | Action |
+|-------|--------|
+| `triage` or `implement` or `fix` | Follow `commands/rn-triage.md` with the rest of `$ARGUMENTS` |
+| `docs` or `document` | Follow `commands/rn-docs.md` with the rest of `$ARGUMENTS` |
+| `scaffold` or `new` | Follow `commands/rn-scaffold.md` with the rest of `$ARGUMENTS` |
+| `radar` or `stack` | Follow `commands/rn-radar.md` with the rest of `$ARGUMENTS` |
+| *(empty or unrecognized)* | Load `agents/rn-principal.md` and apply its Route table to the full `$ARGUMENTS` (or the user's latest message) |
+
+If the first token is a known subcommand, strip it before passing arguments downstream.
+
+---
+
+## Always
+
+1. Confirm `react-native` in `package.json`, or the user asked to greenfield a new RN app.
+2. Load `agents/rn-principal.md` constraints (triage before code, memories, no auto-adopt radar).
+3. Announce `Routing to /rn-<name>` in one line, then execute that command file.
+
+Do not re-implement triage/docs/scaffold/radar logic here.
+
+$ARGUMENTS
