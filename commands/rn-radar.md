@@ -1,0 +1,160 @@
+---
+name: rn-radar
+description: Research and update the stack radar for React Native / Expo. Dispatches rn-radar-researcher agents in parallel for each topic area, collects findings, and asks for approval before rewriting any radar entry. Never auto-adopts changes.
+category: workflow
+usage: /rn-radar [--topic <topic>] [--all]
+personas: [principal-rn-engineer]
+---
+
+# /rn-radar
+
+Keeps the stack radar current. Runs research in parallel, then asks for your approval before changing any entry. Nothing is auto-adopted.
+
+---
+
+## Parse input
+
+`$ARGUMENTS`:
+- `topic_filter` = value of `--topic` OR null
+- `force_all` = true IF `--all` is present, ELSE false
+
+TOPICS (default: all):
+`framework`, `navigation`, `state`, `storage`, `animation`, `styling`, `testing`, `build`, `native-modules`, `linting`
+
+IF `topic_filter` is set → research only that topic.
+IF `force_all` OR `topic_filter` is null → research all topics in parallel.
+
+---
+
+## Step 1 — Load radar
+
+Read `react-native-standards/references/stack-radar.md`.
+
+Extract:
+- `last_reviewed` from frontmatter
+- `review_interval_days` from frontmatter
+- Current content per topic section
+
+---
+
+## Step 2 — Check staleness
+
+Calculate days since `last_reviewed`. IF `force_all = false` AND days < `review_interval_days`:
+  PRINT: "Radar last reviewed {N} days ago ({last_reviewed}). Next review due in {M} days."
+  ASK: "Run radar research anyway? (yes / no)"
+  IF no → STOP.
+
+---
+
+## Step 3 — Dispatch researchers in parallel
+
+Dispatch `agents/rn-radar-researcher.md` for each topic — **all at once in a single parallel wave**.
+
+Each agent receives:
+```
+topic:              {topic name}
+current_entry:      {the current radar section for this topic}
+current_rn_version: {from frontmatter}
+current_expo_sdk:   {from frontmatter}
+last_reviewed:      {from frontmatter}
+```
+
+Wait for all agents to return.
+
+---
+
+## Step 4 — Consolidate findings
+
+Merge all researcher findings. Build a consolidated change list:
+
+```
+Radar research complete — {DATE}
+
+Proposed changes (require your approval):
+
+1. {topic}: {library/pattern} — {change type} — {brief explanation}
+   Source: {url}
+   Confidence: {high|medium|low}
+
+2. ...
+
+No-change items (confirmed current):
+  {list}
+
+Low-confidence findings (needs more evidence before adding to radar):
+  {list}
+```
+
+IF there are no proposed changes → PRINT: "Radar is current. No changes proposed." and STOP.
+
+---
+
+## Step 5 — Review gate (AskUserQuestion per change)
+
+For each proposed change, ask the user individually:
+
+```
+Proposed radar update #{N}:
+  Topic: {topic}
+  Change: {description}
+  Evidence: {source}
+  Confidence: {level}
+
+Apply this change? (yes / no / defer)
+```
+
+- `yes` → mark for write
+- `no` → discard
+- `defer` → add to a deferred list; write to radar as a `review: deferred` note only
+
+Do NOT batch questions — ask one at a time.
+
+---
+
+## Step 6 — Write approved changes
+
+For each approved change:
+
+1. Update the relevant section of `react-native-standards/references/stack-radar.md`.
+2. Update the frontmatter `last_reviewed` date and `rn_version` / `expo_sdk` if changed.
+3. Move any item promoted to "frozen" into the Frozen/Deprecated table.
+4. If a version in `docs/STACK.md` is now out of date, update it too (it is `agent-owned`).
+
+---
+
+## Step 7 — Summary
+
+```
+Radar updated — {DATE}
+
+Applied:  {N} changes
+Deferred: {N} changes
+Rejected: {N} changes
+
+Updated files:
+  react-native-standards/references/stack-radar.md
+  {docs/STACK.md if updated}
+
+New frozen/deprecated items:
+  {list — these will be flagged by /rn-triage in future sessions}
+```
+
+---
+
+## Flags
+
+| Flag | Description |
+|------|-------------|
+| `--topic <name>` | Research only one topic area |
+| `--all` | Force research even if within review interval |
+
+---
+
+## Boundaries
+
+- Never auto-adopt a change. Every proposed update requires explicit approval.
+- Never reduce the confidence level of a finding to make it easier to adopt.
+- If a researcher returns a `low` confidence finding, surface it as low — do not promote it.
+- The Frozen/Deprecated table is append-only during this command. Removing a frozen item requires explicit user instruction.
+
+$ARGUMENTS

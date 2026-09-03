@@ -1,0 +1,137 @@
+---
+name: rn-triage
+description: Mandatory pre-implementation gate for React Native changes. Runs triage, establishes scope, checks memories, optionally invokes rn-standards-critic after implementation, and writes confirmed memories on request.
+category: workflow
+usage: /rn-triage [--post-impl] [description of the change]
+personas: [principal-rn-engineer]
+---
+
+# /rn-triage
+
+Triage is mandatory before writing or modifying any React Native code. It is also available after implementation via `--post-impl` to get a standards critique before committing.
+
+---
+
+## Parse input
+
+`$ARGUMENTS`:
+- `post_impl = true` IF `--post-impl` flag is present, ELSE `false`
+- `change_description` = `$ARGUMENTS` with `--post-impl` stripped
+
+IF `change_description` is empty AND `post_impl = false`:
+  ASK: "What change do you need to make? (Paste the ticket, PR description, or a brief description of the goal.)"
+  Wait for answer; use it as `change_description`.
+
+---
+
+## Step 1 — Load skills and memories
+
+1. Load skill: `react-native-standards/SKILL.md`
+2. Load skill: `react-native-triage/SKILL.md`
+3. IF `docs/MEMORIES.md` exists → read it. Treat `confirmed` entries as ground truth.
+4. IF `docs/STANDARDS.md` exists → read it. It overrides skill defaults for this project.
+5. Read `react-native-standards/references/stack-radar.md`.
+
+---
+
+## Step 2 — Run triage
+
+Follow all seven steps in `react-native-triage/SKILL.md` using `change_description` as the input.
+
+Output the complete triage report as specified in `react-native-triage/SKILL.md` Step 7.
+
+IF `Ready to implement: NO` → present the blocker and wait. Do not proceed to Step 3 until the user resolves the blocker.
+
+---
+
+## Step 3 — Implement (if pre-impl mode)
+
+IF `post_impl = false` AND `Ready to implement: YES`:
+  Proceed with implementation of `SCOPE_IN` items only.
+  After implementation is complete, go to Step 4.
+
+IF `post_impl = true`:
+  Skip to Step 4 immediately.
+
+---
+
+## Step 4 — Standards critique
+
+Invoke `agents/rn-standards-critic.md` with:
+
+```
+diff_or_files:    [list of modified files]
+standards_path:   docs/STANDARDS.md (if exists)
+stack_radar_path: react-native-standards/references/stack-radar.md
+memories_path:    docs/MEMORIES.md (if exists)
+triage_report:    [the triage report from Step 2]
+mode:             post-implementation
+```
+
+Wait for the agent to return a verdict.
+
+IF verdict is `BLOCKED`:
+  Show blockers. Ask: "Do you want to fix the blockers, or mark any as intentional?"
+  IF user marks as intentional → go to Memory Gate (Step 5) for each marked item.
+  IF user wants to fix → implement fixes, then re-run critic (loop back to Step 4).
+
+IF verdict is `APPROVED_WITH_WARNINGS`:
+  Show warnings. Ask: "Any of these intentional?"
+  IF yes → go to Memory Gate (Step 5).
+  ELSE → proceed to Step 6.
+
+IF verdict is `APPROVED`:
+  Proceed to Step 6.
+
+---
+
+## Step 5 — Memory gate
+
+For each finding the user marks as intentional:
+
+1. Propose the memory entry:
+   ```
+   Scope: {affected file glob or path}
+   Type:  deliberate-deviation | business-rule | constraint | preference | gotcha
+   Memory: {one-line description — max ~200 chars}
+   Evidence: {file:line}
+   ```
+2. Ask: "Does this look right? (yes / adjust)"
+3. On approval: append to `docs/MEMORIES.md` as a `confirmed` entry with a new `M-NNN` id. Do not also write it into `docs/STANDARDS.md` — memories are the single store of intent.
+4. Re-run critic to confirm the finding is now skipped.
+
+---
+
+## Step 6 — DEFERRED entries
+
+For each `DEFERRED` item in the triage report, append to `docs/TECH_DEBT.md`:
+
+```markdown
+| TD-NNN | {DATE} | {file:line} | {issue} | {standard} | {priority} | open | — |
+```
+
+Assign priority based on the time-bomb guard:
+- `high` → frozen/deprecated item
+- `medium` → standards gap
+- `low` → style or minor quality issue
+
+IF `docs/TECH_DEBT.md` does not exist, create it from the template at `react-native-docs/templates/TECH_DEBT.md`.
+
+---
+
+## Flags
+
+| Flag | Description |
+|------|-------------|
+| `--post-impl` | Skip to critique only; do not run pre-implementation triage |
+
+---
+
+## Boundaries
+
+- Never implement anything outside `SCOPE_IN`.
+- Never create a new `confirmed` memory without explicit user approval.
+- Never skip the triage step even for "small" changes.
+- Always exit cleanly after the final step — do not chain into other commands.
+
+$ARGUMENTS
