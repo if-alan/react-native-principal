@@ -6,7 +6,7 @@ updated-by: /rn-triage, /rn-docs
 
 # Tech Debt
 
-> Maintained by `/rn-triage` (DEFERRED entries) and `/rn-docs` (brownfield gap analysis).
+> Created lazily — do not author an empty copy. `/rn-triage` creates this file on the first DEFERRED item; `/rn-docs` writes it only when brownfield analysis finds gaps.
 > Entries are added automatically. Do not remove entries manually — resolve them via a ticket and mark `status: resolved`.
 
 ## Active entries

@@ -11,7 +11,8 @@ updated-by: /rn-triage, /rn-docs
 > `confirmed` entries are ground truth — never re-flag them as issues.
 > `inferred` entries are agent proposals — `/rn-docs` or `/rn-triage` must get your approval before acting on them.
 >
-> Cap: ~200 characters per `memory` cell. Longer context belongs in ARCHITECTURE.md, STANDARDS.md, or BUSINESS_FLOWS.md.
+> Created lazily — do not author an empty copy. `/rn-docs` and `/rn-triage` create this file on the first confirmed or inferred entry.
+> Cap: ~200 characters per `memory` cell. Longer context belongs in PRODUCT.md, STRUCTURE.md, or TECH.md.
 
 ## Memory table
 
@@ -23,7 +24,7 @@ updated-by: /rn-triage, /rn-docs
 
 | Type | When to use |
 |------|------------|
-| `deliberate-deviation` | Intentional departure from the standard in STANDARDS.md |
+| `deliberate-deviation` | Intentional departure from `docs/TECH.md` or `react-native-standards` |
 | `business-rule` | A constraint imposed by the business that looks wrong but is correct |
 | `constraint` | A technical or legal limitation that restricts normal patterns |
 | `preference` | A team preference that differs from the general standard |

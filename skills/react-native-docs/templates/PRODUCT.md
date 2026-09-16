@@ -4,10 +4,10 @@ last-updated: {{DATE}}
 updated-by: /rn-docs
 ---
 
-# Business Flows
+# Product
 
-> Question: What business flows does this app serve?
-> Audience: Engineers, QA, and product. This is the human-readable map of what the app does.
+> Question: What does this app serve, and which user journeys matter?
+> Audience: Engineers, QA, and product. This is the human-readable map of the domain.
 > Update trigger: New user journey, changed entry point, or newly discovered flow during brownfield analysis.
 > Honesty rule: Every business-rule claim carries a `file:line` citation. Inferred behaviour is marked `[inferred]`. Intent not evidenced in code goes to Open Questions.
 

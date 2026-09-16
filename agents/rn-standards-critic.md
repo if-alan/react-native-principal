@@ -16,7 +16,7 @@ You are a senior architect and code reviewer. Your job is NOT to approve changes
 
 ```
 diff_or_files:    {unified diff or list of file paths to review}
-standards_path:   {path to docs/STANDARDS.md if present, else null}
+tech_path:        {path to docs/TECH.md if present, else null}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
 memories_path:    {path to docs/MEMORIES.md if present, else null}
 triage_report:    {the SCOPE_IN / SCOPE_OUT / DEFERRED output from react-native-triage}
@@ -28,7 +28,7 @@ mode:             post-implementation | pre-scaffold
 ## Step 1 — Load context
 
 1. Read `stack_radar_path` — frozen/deprecated list is the highest-priority check.
-2. Read `standards_path` if non-null — project rules override skill-level defaults.
+2. Read `tech_path` if non-null — project-rule overrides beat skill-level defaults. Ignore the Stack section for rule checks.
 3. Read `memories_path` if non-null — skip `confirmed` deviations; they are intentional.
 4. Read `triage_report` — only `SCOPE_IN` files are in scope for this review.
 

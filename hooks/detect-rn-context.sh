@@ -87,6 +87,7 @@ CONTEXT_LINES+=("1. Act as agent rn-principal (orchestrator). Load skill react-n
 CONTEXT_LINES+=("2. Run /rn-triage before implementing any change (or /rn to route).")
 CONTEXT_LINES+=("3. Only implement SCOPE_IN items from the triage report.")
 CONTEXT_LINES+=("4. Read docs/MEMORIES.md first if it exists — confirmed memories are ground truth.")
+CONTEXT_LINES+=("5. Read docs/TECH.md if it exists — project-rule overrides beat the skill.")
 
 # ── Stale radar nudge ─────────────────────────────────────────────────────────
 RADAR_FILE=""
@@ -118,7 +119,7 @@ if [ -n "$RADAR_FILE" ]; then
         if [ "$LAST_TS" != "0" ] && [ "$NOW_TS" -gt "$LAST_TS" ]; then
             DAYS_ELAPSED=$(( (NOW_TS - LAST_TS) / 86400 ))
             if [ "$DAYS_ELAPSED" -ge "$INTERVAL" ]; then
-                CONTEXT_LINES+=("5. Stack radar was last reviewed ${DAYS_ELAPSED} days ago (due every ${INTERVAL} days). Run /rn-radar to check for ecosystem updates.")
+                CONTEXT_LINES+=("6. Stack radar was last reviewed ${DAYS_ELAPSED} days ago (due every ${INTERVAL} days). Run /rn-radar to check for ecosystem updates.")
             fi
         fi
     fi

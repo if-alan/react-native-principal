@@ -30,7 +30,7 @@ IF `scaffold_type` or `scaffold_name` is missing:
 
 1. Load: `react-native-standards/SKILL.md`
 2. Load: `react-native-triage/SKILL.md`
-3. Read `docs/STANDARDS.md` (if exists) and `docs/ARCHITECTURE.md` (if exists).
+3. Read `docs/TECH.md` (if exists) and `docs/STRUCTURE.md` (if exists).
 4. Detect architecture: check `src/features/` vs `src/` top-level directories. IF `arch_override` is set, use it.
 
 Declare: `Architecture: feature-first | layer-first`
@@ -97,7 +97,7 @@ For each file, generate idiomatic TypeScript code:
 Before writing a single file, invoke `agents/rn-standards-critic.md` with:
 ```
 diff_or_files:    [the proposed file contents as a virtual diff]
-standards_path:   docs/STANDARDS.md (if exists)
+tech_path:        docs/TECH.md (if exists)
 stack_radar_path: react-native-standards/references/stack-radar.md
 memories_path:    docs/MEMORIES.md (if exists)
 triage_report:    [from Step 2]

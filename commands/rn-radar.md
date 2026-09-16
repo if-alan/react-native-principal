@@ -118,7 +118,7 @@ For each approved change:
 1. Update the relevant section of `react-native-standards/references/stack-radar.md`.
 2. Update the frontmatter `last_reviewed` date and `rn_version` / `expo_sdk` if changed.
 3. Move any item promoted to "frozen" into the Frozen/Deprecated table.
-4. If a version in `docs/STACK.md` is now out of date, update it too (it is `agent-owned`).
+4. If `docs/TECH.md` exists and a version in its Stack section (`<!-- BEGIN STACK` … `<!-- END STACK -->`) is now out of date, replace that section only. Do not rewrite Project rules. Bump `last-updated` in the TECH.md frontmatter. If `docs/TECH.md` is missing, skip — `/rn-docs` owns creating it.
 
 ---
 
@@ -133,7 +133,7 @@ Rejected: {N} changes
 
 Updated files:
   react-native-standards/references/stack-radar.md
-  {docs/STACK.md if updated}
+  {docs/TECH.md Stack section if updated}
 
 New frozen/deprecated items:
   {list — these will be flagged by /rn-triage in future sessions}

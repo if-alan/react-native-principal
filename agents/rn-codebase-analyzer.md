@@ -23,7 +23,7 @@ project_root:     {absolute path}
 rn_version:       {from package.json}
 expo_sdk:         {from package.json or app.json}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
-standards_path:   {path to docs/STANDARDS.md if it exists, else null}
+tech_path:        {path to docs/TECH.md if it exists, else null}
 memories_path:    {path to docs/MEMORIES.md if it exists, else null}
 ```
 
@@ -34,7 +34,7 @@ memories_path:    {path to docs/MEMORIES.md if it exists, else null}
 1. List all files in `unit_path` recursively (do not descend into `node_modules`, `.expo`, `android`, `ios`).
 2. Read `package.json` at the project root (for dependency versions).
 3. Read `stack_radar_path` to know the frozen/deprecated list.
-4. If `standards_path` is non-null, read it for project-specific rules.
+4. If `tech_path` is non-null, read it for project-specific rule overrides (ignore the Stack section for rule checks).
 5. If `memories_path` is non-null, read confirmed memories to skip known intentional deviations.
 
 ---
@@ -71,7 +71,7 @@ For each entry point in the unit:
 Scan each file in the unit for:
 
 - Usage of any item in the stack radar's "Frozen / Deprecated" table — `priority: high`
-- Usage of a pattern forbidden in `standards_path` (if present) — `priority: medium`
+- Usage of a pattern forbidden in `tech_path` project rules (if present) — `priority: medium`
 - Obvious quality issues (large components, business logic in screens) — `priority: low`
 
 Skip any gap covered by a `confirmed` memory in `memories_path`.

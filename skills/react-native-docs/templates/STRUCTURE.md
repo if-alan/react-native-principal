@@ -4,17 +4,12 @@ last-updated: {{DATE}}
 updated-by: /rn-docs
 ---
 
-# Architecture
+# Structure
 
 > Question: What shape is this codebase?
-> Audience: New contributors, code reviewers, and the agent during triage.
+> Audience: New contributors, code reviewers, and the agent during triage and scaffold.
 > Update trigger: Any structural change — new module, new navigation segment, change to layer boundaries.
-
-## Overview
-
-<!-- One paragraph. What does the app do? What is the primary user? What platforms? -->
-
-{{APP_OVERVIEW}}
+> Product domain and journeys live in `docs/PRODUCT.md`. Do not duplicate them here.
 
 ## Layout style
 
@@ -33,7 +28,7 @@ updated-by: /rn-docs
 
 ## Layer or feature boundaries
 
-<!-- Describe what each top-level directory or feature folder is responsible for.  -->
+<!-- Describe what each top-level directory or feature folder is responsible for. -->
 <!-- One line per entry. E.g. "features/auth/ — authentication, session management, token refresh" -->
 
 | Path | Responsibility |

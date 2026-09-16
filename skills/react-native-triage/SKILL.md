@@ -61,7 +61,7 @@ Anything outside this list is SCOPE_OUT by default. If a consumer is affected bu
 
 **Scope Ceiling (breadth):** The change set is exactly the blast radius above. No additional files are touched, even if they would benefit from cleanup. Opportunistic improvements go in DEFERRED.
 
-**Quality Floor (depth):** Every line added or modified must meet the current standard in `docs/STANDARDS.md` (if it exists) and the rules in `react-native-standards/SKILL.md`. Specifically:
+**Quality Floor (depth):** Every line added or modified must meet project overrides in `docs/TECH.md` (if it exists) and the rules in `react-native-standards/SKILL.md`. Specifically:
 - No frozen or deprecated API (see `references/stack-radar.md` Frozen/Deprecated section)
 - No pattern on the time-bomb list
 - TypeScript strict — no `any` without a comment
@@ -147,7 +147,7 @@ Wait for the answer. Do not proceed with implementation until the user chooses.
 
 ## After implementation
 
-When you tell the agent that a finding is intentional, the agent appends a `confirmed` memory to `docs/MEMORIES.md`:
+When you tell the agent that a finding is intentional, the agent appends a `confirmed` memory to `docs/MEMORIES.md` (creating the file from the template if it does not exist):
 
 ```markdown
 | M-NNN | YYYY-MM-DD | <scope glob> | deliberate-deviation | confirmed | <one-line description> | <file:line> |

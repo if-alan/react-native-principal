@@ -29,7 +29,7 @@ IF `change_description` is empty AND `post_impl = false`:
 1. Load skill: `react-native-standards/SKILL.md`
 2. Load skill: `react-native-triage/SKILL.md`
 3. IF `docs/MEMORIES.md` exists → read it. Treat `confirmed` entries as ground truth.
-4. IF `docs/STANDARDS.md` exists → read it. It overrides skill defaults for this project.
+4. IF `docs/TECH.md` exists → read it. Project-rule overrides in that file beat skill defaults. The Stack section is inventory, not extra rules.
 5. Read `react-native-standards/references/stack-radar.md`.
 
 ---
@@ -61,7 +61,7 @@ Invoke `agents/rn-standards-critic.md` with:
 
 ```
 diff_or_files:    [list of modified files]
-standards_path:   docs/STANDARDS.md (if exists)
+tech_path:        docs/TECH.md (if exists)
 stack_radar_path: react-native-standards/references/stack-radar.md
 memories_path:    docs/MEMORIES.md (if exists)
 triage_report:    [the triage report from Step 2]
@@ -97,7 +97,7 @@ For each finding the user marks as intentional:
    Evidence: {file:line}
    ```
 2. Ask: "Does this look right? (yes / adjust)"
-3. On approval: append to `docs/MEMORIES.md` as a `confirmed` entry with a new `M-NNN` id. Do not also write it into `docs/STANDARDS.md` — memories are the single store of intent.
+3. On approval: append to `docs/MEMORIES.md` as a `confirmed` entry with a new `M-NNN` id. IF the file does not exist, create it from `react-native-docs/templates/MEMORIES.md` first. If the table still has the placeholder `—` row, replace it rather than appending beside it. Do not also write it into `docs/TECH.md` — memories are the single store of intent.
 4. Re-run critic to confirm the finding is now skipped.
 
 ---
@@ -115,7 +115,7 @@ Assign priority based on the time-bomb guard:
 - `medium` → standards gap
 - `low` → style or minor quality issue
 
-IF `docs/TECH_DEBT.md` does not exist, create it from the template at `react-native-docs/templates/TECH_DEBT.md`.
+IF `docs/TECH_DEBT.md` does not exist, create it from the template at `react-native-docs/templates/TECH_DEBT.md`. If the table still has the placeholder `TD-0001` / `{{DATE}}` row, replace it rather than appending beside it.
 
 ---
 
