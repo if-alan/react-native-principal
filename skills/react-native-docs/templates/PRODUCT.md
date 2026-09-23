@@ -23,8 +23,9 @@ updated-by: /rn-docs
 |------|-----------------|-------------|---------|------------|--------|
 | {{FLOW_NAME}} | {{OUTCOME}} | {{ROUTE_OR_SCREEN}} | {{MODULES}} | {{APIS}} | documented |
 
-> Status values: `documented` (has a block below), `partial` (block below is incomplete), `indexed-only` (no block yet).
-> `/rn-docs` asks which `indexed-only` flows to expand if the index exceeds 15 rows.
+> Status values: `documented` (has a block below), `partial` (block below is incomplete), `indexed-only` (no block yet), `documented-at <path>` (journey lives in that unit FEATURE.md; do not also write a block here).
+> `/rn-docs` asks which `indexed-only` flows to expand if the index exceeds 15 rows. Do not expand a flow whose status is `documented-at <path>` — use `/rn-docs --scope` on that unit instead.
+> Full `/rn-docs` (no `--scope`) never auto-creates FEATURE.md files. `/rn-docs --scope` writes FEATURE.md and sets status to `documented-at <path>`.
 
 ## Navigation overview
 
@@ -63,6 +64,7 @@ flowchart LR
 ---
 <!-- Repeat the above block for each documented flow. -->
 <!-- Flows with status indexed-only do not have a block — they live in the index table only. -->
+<!-- Flows with status documented-at <path> do not have a block here — the block lives in that FEATURE.md. -->
 
 ## Open questions
 

@@ -32,6 +32,8 @@ IF `change_description` is empty AND `post_impl = false`:
 4. IF `docs/TECH.md` exists → read it. Project-rule overrides in that file beat skill defaults. The Stack section is inventory, not extra rules.
 5. Read `react-native-standards/references/stack-radar.md`.
 
+Unit `**/docs/MEMORIES.md` files are loaded during skill Step 3–6, once the blast radius is known — not here.
+
 ---
 
 ## Step 2 — Run triage
@@ -63,7 +65,7 @@ Invoke `agents/rn-standards-critic.md` with:
 diff_or_files:    [list of modified files]
 tech_path:        docs/TECH.md (if exists)
 stack_radar_path: react-native-standards/references/stack-radar.md
-memories_path:    docs/MEMORIES.md (if exists)
+memories_path:    [docs/MEMORIES.md if it exists, plus each unit MEMORIES.md that intersects the blast radius]
 triage_report:    [the triage report from Step 2]
 mode:             post-implementation
 ```
@@ -97,7 +99,10 @@ For each finding the user marks as intentional:
    Evidence: {file:line}
    ```
 2. Ask: "Does this look right? (yes / adjust)"
-3. On approval: append to `docs/MEMORIES.md` as a `confirmed` entry with a new `M-NNN` id. IF the file does not exist, create it from `react-native-docs/templates/MEMORIES.md` first. If the table still has the placeholder `—` row, replace it rather than appending beside it. Do not also write it into `docs/TECH.md` — memories are the single store of intent.
+3. On approval: append as a `confirmed` entry with a new `M-NNN` id. Choose the file:
+   - IF the entire SCOPE_IN sits under one unit that already has `FEATURE.md` or unit `docs/MEMORIES.md` → write `{that unit}/docs/MEMORIES.md`.
+   - ELSE → write `docs/MEMORIES.md`.
+   IF the target file does not exist, create it from `react-native-docs/templates/MEMORIES.md` first. If the table still has the placeholder `—` row, replace it rather than appending beside it. Do not also write it into `docs/TECH.md` — memories are the single store of intent. Number `M-NNN` per file (unit files have their own sequence).
 4. Re-run critic to confirm the finding is now skipped.
 
 ---

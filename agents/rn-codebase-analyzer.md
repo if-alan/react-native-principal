@@ -1,8 +1,8 @@
 ---
 name: rn-codebase-analyzer
-description: Analyzes one route group or module in a React Native / Expo codebase and returns compact structured YAML covering the module shape, business flows, tech-debt gaps, and inferred memory proposals. Spawned in parallel by /rn-docs, one agent per route group or module. Returns YAML only — no prose, no file writes.
+description: Analyzes one route group or module in a React Native / Expo codebase and returns compact structured YAML covering the module shape, business flows, tech-debt gaps, and inferred memory proposals. Spawned in parallel by /rn-docs, one agent per route group or module; a single agent when /rn-docs --scope is set. Returns YAML only — no prose, no file writes.
 model: sonnet
-invoked_by: [commands/rn-docs.md (parallel wave, one per route group or module)]
+invoked_by: [commands/rn-docs.md (parallel wave, one per route group or module; one agent when --scope)]
 returns: ANALYZER_RESULT
 ---
 
@@ -17,25 +17,34 @@ You are a sub-agent for `/rn-docs`. Your job is to analyze **one** route group o
 You receive a context bundle from the caller:
 
 ```
-unit_path:        {directory path to the route group or module}
+unit_path:        {directory path to the route group or module; project_root when file_list is set}
 unit_type:        route_group | feature_module | layer_directory
 project_root:     {absolute path}
+file_list:        {optional list of file paths; if non-null, Step A reads only these files}
 rn_version:       {from package.json}
 expo_sdk:         {from package.json or app.json}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
 tech_path:        {path to docs/TECH.md if it exists, else null}
-memories_path:    {path to docs/MEMORIES.md if it exists, else null}
+memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or null}
 ```
+
+`memories_path` is a list, not a single string. Typical values:
+
+- `null` — neither app nor unit MEMORIES.md exists
+- `[docs/MEMORIES.md]` — app only
+- `[docs/MEMORIES.md, src/features/orders/docs/MEMORIES.md]` — app + unit
+- `[docs/flows/orders/MEMORIES.md]` — unit only (slug scope)
 
 ---
 
 ## Step A — Read the unit
 
-1. List all files in `unit_path` recursively (do not descend into `node_modules`, `.expo`, `android`, `ios`).
-2. Read `package.json` at the project root (for dependency versions).
-3. Read `stack_radar_path` to know the frozen/deprecated list.
-4. If `tech_path` is non-null, read it for project-specific rule overrides (ignore the Stack section for rule checks).
-5. If `memories_path` is non-null, read confirmed memories to skip known intentional deviations.
+1. IF `file_list` is a non-empty list: read only those files. Do not recurse `unit_path`. Skip any path that does not exist. Treat this set as the unit (layer-first flow slug).
+2. ELSE: list all files in `unit_path` recursively (do not descend into `node_modules`, `.expo`, `android`, `ios`, or a nested `docs/` folder).
+3. Read `package.json` at the project root (for dependency versions).
+4. Read `stack_radar_path` to know the frozen/deprecated list.
+5. If `tech_path` is non-null, read it for project-specific rule overrides (ignore the Stack section for rule checks).
+6. If `memories_path` is a non-empty list, read **each** file. Treat `confirmed` entries in any of them as ground truth; skip those deviations.
 
 ---
 
@@ -74,7 +83,7 @@ Scan each file in the unit for:
 - Usage of a pattern forbidden in `tech_path` project rules (if present) — `priority: medium`
 - Obvious quality issues (large components, business logic in screens) — `priority: low`
 
-Skip any gap covered by a `confirmed` memory in `memories_path`.
+Skip any gap covered by a `confirmed` memory in any file in `memories_path`.
 
 ---
 
@@ -88,11 +97,13 @@ For any deviation that looks deliberate (not accidental), propose an `inferred` 
 
 Do NOT propose memories for obvious bugs or accidental drift.
 
+Set each memory's `scope` to a glob under this unit so the caller can write it to the unit MEMORIES.md when `--scope` is set.
+
 ---
 
 ## Output — YAML only
 
-Return exactly one YAML block and nothing else. The caller merges these into documents.
+Return exactly one YAML block and nothing else. The caller merges these into documents (`FEATURE.md` when scoped; app PRODUCT / STRUCTURE / TECH otherwise). Output shape is unchanged.
 
 ```yaml
 unit: "{unit_path}"
@@ -158,7 +169,7 @@ If a section has no findings, output an empty list `[]`.
 
 ## Boundaries
 
-- Analyze exactly ONE unit (the directory given in `unit_path`).
+- Analyze exactly ONE unit: the directory in `unit_path`, or the files in `file_list` when that list is non-null.
 - Return YAML only — no prose, no markdown headings outside the code fence.
 - Do NOT write to any file.
 - Do NOT call any external API or MCP tool.

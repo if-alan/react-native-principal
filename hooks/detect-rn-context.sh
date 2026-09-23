@@ -86,7 +86,7 @@ CONTEXT_LINES+=("SYSTEM NOTE [Principal React Native Engineer]:")
 CONTEXT_LINES+=("1. Act as agent rn-principal (orchestrator). Load skill react-native-standards.")
 CONTEXT_LINES+=("2. Run /rn-triage before implementing any change (or /rn to route).")
 CONTEXT_LINES+=("3. Only implement SCOPE_IN items from the triage report.")
-CONTEXT_LINES+=("4. Read docs/MEMORIES.md first if it exists — confirmed memories are ground truth.")
+CONTEXT_LINES+=("4. Read docs/MEMORIES.md first if it exists — confirmed memories are ground truth. Also read any **/docs/MEMORIES.md under a feature, shared module, or docs/flows/ unit you touch.")
 CONTEXT_LINES+=("5. Read docs/TECH.md if it exists — project-rule overrides beat the skill.")
 
 # ── Stale radar nudge ─────────────────────────────────────────────────────────

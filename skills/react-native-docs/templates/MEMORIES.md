@@ -6,13 +6,14 @@ updated-by: /rn-triage, /rn-docs
 
 # Memories
 
-> Durable project facts and intentional choices that triage must remember across sessions.
-> `/rn-triage` reads this file before classifying any finding.
+> Durable facts and intentional choices that triage must remember across sessions.
+> This file may live at `docs/MEMORIES.md` (app) or `<unit>/docs/MEMORIES.md` (feature, shared module, or `docs/flows/<slug>`).
+> `/rn-triage` always reads the app file, then any unit file whose folder intersects the blast radius.
 > `confirmed` entries are ground truth — never re-flag them as issues.
 > `inferred` entries are agent proposals — `/rn-docs` or `/rn-triage` must get your approval before acting on them.
 >
 > Created lazily — do not author an empty copy. `/rn-docs` and `/rn-triage` create this file on the first confirmed or inferred entry.
-> Cap: ~200 characters per `memory` cell. Longer context belongs in PRODUCT.md, STRUCTURE.md, or TECH.md.
+> Cap: ~200 characters per `memory` cell. Longer context belongs in PRODUCT.md, STRUCTURE.md, TECH.md, or the unit FEATURE.md.
 
 ## Memory table
 

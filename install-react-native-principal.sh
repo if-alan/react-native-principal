@@ -286,7 +286,7 @@ export const RnContextPlugin = async () => {
         if (!text || !RN_RE.test(text)) return
         output.parts.push({
           type: "text",
-          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. Read docs/MEMORIES.md and docs/TECH.md if they exist.",
+          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. Read docs/MEMORIES.md and docs/TECH.md if they exist. Also read any **/docs/MEMORIES.md under a feature, shared module, or docs/flows/ unit you touch.",
         })
       } catch {
         // never break the chat flow on hook failure
@@ -336,6 +336,7 @@ echo "Quick start:"
 echo "  In a React Native project:"
 echo "    /rn                — route to the right workflow"
 echo "    /rn-docs           — analyse and document the codebase"
+echo "    /rn-docs --scope <feature-dir-or-slug>  — feature-scale FEATURE.md"
 echo "    /rn-triage <task>  — triage a change before implementing"
 echo "    /rn-scaffold <type> <name> — scaffold a new feature, screen, or hook"
 echo "    /rn-radar          — check for ecosystem updates"

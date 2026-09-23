@@ -7,7 +7,7 @@ description: Mandatory pre-implementation gate for all React Native code changes
 
 **Load this skill before writing or modifying any React Native code.** Triage is a gate, not an estimate. Output must be confirmed or adjusted before implementation begins.
 
-Read `docs/MEMORIES.md` first (if it exists). Memory entries with `status: confirmed` are treated as ground truth.
+Read `docs/MEMORIES.md` first (if it exists). After the blast radius is known, also read any `<unit>/docs/MEMORIES.md` whose folder intersects that radius. Memory entries with `status: confirmed` are treated as ground truth.
 
 ---
 
@@ -55,6 +55,8 @@ Blast radius:
 
 Anything outside this list is SCOPE_OUT by default. If a consumer is affected but fixing it is out of scope, add it to DEFERRED.
 
+After listing the blast radius, read any `<unit>/docs/MEMORIES.md` whose folder intersects it (`src/features/**/docs/MEMORIES.md`, shared-module `**/docs/MEMORIES.md`, `docs/flows/**/MEMORIES.md`). Those `confirmed` entries are ground truth for Steps 4–6.
+
 ---
 
 ## Step 4 — Apply Scope Ceiling and Quality Floor
@@ -85,9 +87,9 @@ Never introduce new usage of a frozen or deprecated item, even when it is the fa
 
 ## Step 6 — Check memories
 
-Re-read `docs/MEMORIES.md`. For each finding in the blast radius:
+Re-read `docs/MEMORIES.md` and every unit `**/docs/MEMORIES.md` whose folder intersects the blast radius. For each finding in the blast radius:
 
-- If a `confirmed` memory covers a deviation from standard → classify that deviation as `INTENTIONAL`, do not flag it or add it to TECH_DEBT.
+- If a `confirmed` memory in any of those files covers a deviation from standard → classify that deviation as `INTENTIONAL`, do not flag it or add it to TECH_DEBT.
 - If no memory covers a deviation that looks deliberate → add it to the triage output as `POSSIBLE_INTENTIONAL` and ask the user before flagging it.
 
 ---
@@ -114,8 +116,8 @@ DEFERRED → docs/TECH_DEBT.md:
 Time-bomb findings:
   - <item> in <file:line> — status: <BLOCKED | WITHIN_SCOPE | DEFERRED>
 
-Intentional deviations (from MEMORIES.md):
-  - <memory id> — <scope> — <memory text>
+Intentional deviations (from app or unit MEMORIES.md):
+  - <memory id> — <scope> — <memory text> — <file>
 
 Ready to implement: YES | NO (see blocker below)
 ```
@@ -147,7 +149,10 @@ Wait for the answer. Do not proceed with implementation until the user chooses.
 
 ## After implementation
 
-When you tell the agent that a finding is intentional, the agent appends a `confirmed` memory to `docs/MEMORIES.md` (creating the file from the template if it does not exist):
+When you tell the agent that a finding is intentional, the agent appends a `confirmed` memory (creating the file from the template if it does not exist):
+
+- Entire SCOPE_IN contained in one unit that already has `FEATURE.md` or unit `MEMORIES.md` → `{unit}/docs/MEMORIES.md`
+- Otherwise → `docs/MEMORIES.md`
 
 ```markdown
 | M-NNN | YYYY-MM-DD | <scope glob> | deliberate-deviation | confirmed | <one-line description> | <file:line> |

@@ -99,7 +99,7 @@ Before writing a single file, invoke `agents/rn-standards-critic.md` with:
 diff_or_files:    [the proposed file contents as a virtual diff]
 tech_path:        docs/TECH.md (if exists)
 stack_radar_path: react-native-standards/references/stack-radar.md
-memories_path:    docs/MEMORIES.md (if exists)
+memories_path:    [docs/MEMORIES.md if it exists, plus src/features/{feature_name}/docs/MEMORIES.md if --feature was set and that file exists]
 triage_report:    [from Step 2]
 mode:             pre-scaffold
 ```
