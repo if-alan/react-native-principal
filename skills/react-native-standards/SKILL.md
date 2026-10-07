@@ -5,154 +5,86 @@ description: Principal-level React Native / Expo engineering standards for green
 
 # React Native Standards
 
-Principal-level guidance for React Native and Expo development. Always prefer the repository's own `.claude/rules/`, `CURSOR.md`, `CLAUDE.md`, and reference feature implementations over this file. Do not hardcode versions or tool choices from here into a repo that already differs.
+**Precedence:** the repo's `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`, `docs/TECH.md` overrides, and reference feature implementations beat this file. Do not impose stack choices from here onto an established repo unless migration is an explicit goal of the ticket.
 
-## Foundation
+## Non-negotiables
 
-- **New Architecture is mandatory.** RN ≥0.82 / Expo SDK ≥55. The legacy bridge is frozen and receives no new features or fixes. Any code targeting the old bridge must be flagged in `docs/TECH_DEBT.md`.
-- **Expo managed workflow by default.** Drop to bare or vanilla only when a config plugin is unavailable or deep native customisation is genuinely required.
-- **TypeScript strict mode everywhere.** No `any` without a comment justifying it. Strict null checks. Exact optional property types.
-- **Read the stack radar.** `references/stack-radar.md` carries the current stable versions and a frozen/deprecated list. Check it before choosing any library or API.
+- **New Architecture only.** The legacy bridge is removed; flag any code depending on it in `docs/TECH_DEBT.md`.
+- **TypeScript strict.** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`. No `any` without a justifying comment; no `!` non-null assertions to silence types.
+- **No frozen or deprecated API** from the radar's Frozen / Deprecated table.
+- **Server state lives in TanStack Query.** Never copy API responses into Zustand/Jotai/Context.
+- **Credentials and tokens only in `expo-secure-store`.** Never AsyncStorage, MMKV, or state.
+- **No tokens, passwords, or PII** in logs, analytics events, or crash reports.
+- **HTTPS only** in production. Validate deep-link host and path before acting on the payload.
+- **Screens are thin.** No `fetch`, business logic, or multi-step async inline; delegate to hooks.
+- **External errors are mapped to typed domain errors** before reaching UI. Show user-safe messages; never swallow exceptions.
+- **Dynamic lists are virtualized.** Never `ScrollView` for lists of unknown length.
+- **Animate only `transform` and `opacity`** with Reanimated shared values — never `useState` for animation values.
+- **Accessibility:** `accessibilityLabel` on interactive elements without visible text, ≥44pt (iOS) / 48dp (Android) touch targets, WCAG AA contrast.
 
-## Architecture
+## Architecture choice
 
-Two valid shapes. Choose the one that matches the repo; never mix them mid-project without a documented migration.
+- **Feature-first** (`src/features/<domain>/` + `src/shared/`) for ≥3 distinct business domains or multiple squads.
+- **Layer-first** (`components/`, `hooks/`, `store/`, `lib/`) for ≤10 screens or unclear domain boundaries.
+- Match the repo's existing shape. Never mix the two without a documented, incremental migration.
+- Read the matching reference before scaffolding or moving files.
 
-See `references/architecture-feature-first.md` and `references/architecture-layer-first.md` for detailed conventions.
+## Stack defaults
 
-### Feature-first (preferred for apps with many business domains)
-
-```
-src/
-  features/
-    auth/
-      screens/        ← Expo Router files or React Navigation components
-      components/     ← feature-scoped UI, not shared
-      hooks/          ← feature queries and mutations (TanStack Query)
-      store/          ← feature Zustand slice (optional)
-      types.ts
-    orders/
-      ...
-  shared/
-    components/       ← design-system-level UI
-    hooks/            ← cross-cutting behaviour
-    lib/              ← typed API clients, utilities
-    store/            ← global Zustand store (if used)
-  app/                ← Expo Router root (or navigation/ for React Navigation)
-```
-
-- Cross-feature imports go through `shared/`, never feature-to-feature directly.
-- A feature directory is complete: screens, components, hooks, and types together.
-
-### Layer-first (preferred for smaller apps or data-heavy screens)
-
-```
-src/
-  screens/            ← or app/ for Expo Router
-  components/
-  hooks/
-  store/
-  lib/
-    api/
-    utils/
-  types/
-```
-
-- Acceptable for projects with ≤10 screens or where domain boundaries are unclear.
-
-### Universal rules
-
-- **Unidirectional data flow.** State down, events up. Never mutate props.
-- **No business logic in components.** Extract to hooks or `lib/`.
-- **Screens are thin.** A screen renders a layout and delegates to hooks. No `fetch` calls, no business logic, no complex state.
-- **Navigation is a side effect.** Trigger navigation from hooks or event callbacks, not inside `useEffect` without a clear reason.
-- **Shared components are stateless.** Props in, UI out. State is hoisted to the screen or feature hook.
-
-## Stack Preferences
-
-When starting greenfield or when a library is not yet chosen, prefer the items in `references/stack-radar.md`. Key picks:
+Use for greenfield or when a layer has no established library yet. **Versions and the frozen list live only in `references/stack-radar.md`** — check it before adding any dependency.
 
 | Layer | Prefer |
 |-------|--------|
-| Navigation | Expo Router v4 (file-based) |
-| Server state | TanStack Query v5 |
-| Client state | Zustand v5 (or Jotai v2 for atomic patterns) |
+| Framework | Expo managed workflow (bare only when a config plugin is missing) |
+| Navigation | Expo Router |
+| Server / client state | TanStack Query / Zustand (Jotai for atomic patterns) |
 | Forms | React Hook Form + Zod |
-| Storage | MMKV (sync), expo-secure-store (credentials) |
-| Animation | Reanimated 4 + Gesture Handler 2.20+ |
-| Lists | LegendList → FlashList v4 → FlatList |
+| Storage | MMKV (sync KV), expo-secure-store (credentials) |
+| Animation | Reanimated + Gesture Handler |
+| Lists | LegendList, then FlashList, then FlatList |
 | Images | expo-image |
-| Styling | NativeWind v4 or Unistyles v3 |
-| Testing | Jest 30 + RNTL (unit), Maestro (E2E) |
-| Linting | Biome + ESLint (`expo lint`) |
+| Styling | NativeWind or Unistyles |
+| Testing | Jest + RNTL (unit/integration), Maestro (E2E) |
+| Lint / format | Biome + `expo lint` |
 | Builds | EAS Build + EAS Update |
 
-## TypeScript and Code Quality
+## Code rules
 
-See `references/clean-code-solid.md` for the full SOLID and clean-code checklist.
+- Function components only. Unidirectional data flow; never mutate props or state.
+- Named exports; default exports only for Expo Router `app/` route files.
+- No re-export-everything barrel `index.ts` files — they bloat the Metro graph, slow startup, and invite circular imports.
+- Explicit return types on exported functions. `const`, `readonly`, and `as const` at module boundaries.
+- One component per file; ~200 lines is a signal to split, not a hard limit.
+- Shared components are stateless: props in, UI out.
+- No `useEffect` for derived state — compute during render (or `useMemo` if expensive).
+- Navigate from event handlers or mutation callbacks, not from `useEffect` without a clear reason.
+- Cancel async work: `useEffect` cleanup, TanStack `enabled`, `AbortController` / query `signal`.
 
-- Function components only. No class components.
-- `const` over `let`. Prefer immutability; `as const`, `readonly`, `Readonly<T>`.
-- Explicit return types on exported functions.
-- No barrel files (`index.ts`) that re-export everything — they kill tree-shaking and slow Metro.
-- Named exports for components; default exports only for Expo Router `app/` screen files.
-- One component per file. Keep files under 200 lines as a signal, not a hard rule.
-- Avoid `useEffect` for derived state — compute during render or use `useMemo`.
-- Do not store things in state that can be derived from existing state or props.
+## State and errors
 
-## State and Async
-
-- **Server state in TanStack Query.** Never store API responses in Zustand.
-- **Zustand for client state only.** What the app invents (UI flags, cart, filter selection).
-- **Atomic state (Jotai) when re-render scope matters.** Atoms only re-render their subscribers, unlike Context.
-- Never use React Context as a performance-sensitive state store in a list.
-- `useSharedValue` and `useAnimatedStyle` for any animation value — never `useState` for animation.
-- Cancel async work properly: cleanup in `useEffect` return, TanStack Query `enabled` flag, AbortController for fetch.
+- Zustand holds only client-invented state (UI flags, cart, filters). Use Jotai when re-render scope matters; Context only for low-frequency values (theme, locale, config).
+- Query errors: global reporting via `new QueryCache({ onError })`, local recovery via `QueryErrorResetBoundary` + an error boundary. Mutations may use `onError`. (`useQuery` has no `onError` in v5.)
+- Report to Sentry (or the repo's crash reporter) with PII scrubbed.
 
 ## Performance
 
-- Animate only `transform` and `opacity`. Never animate layout properties (`width`, `height`, `top`, `left`) — they trigger layout recalculation on every frame.
-- Default to virtualized lists. `LegendList` > `FlashList` > `FlatList`. Never `ScrollView` for dynamic lists of unknown length.
-- Worklets run on the UI thread. Mark every function called from `useAnimatedStyle` with the `'worklet'` directive.
-- `React.memo` only for demonstrated re-render problems — measure first.
-- Stable list keys: never use array index as `keyExtractor` unless the list is static and never reordered.
-
-## Error Handling
-
-- Map all external errors (API, native module) to typed domain errors before they reach the UI layer.
-- Display user-safe messages. Never surface raw exception messages, stack traces, or internal IDs.
-- Log errors to Sentry (or the project's crash reporter). Never swallow exceptions silently.
-- TanStack Query `onError` and `useQueryErrorResetBoundary` for query error boundaries.
+- Measure before `React.memo` / `useCallback` / `useMemo`. With React Compiler enabled, do not add manual memoization.
+- Stable list keys from data IDs; array index only for static, never-reordered lists.
+- Custom helpers called from inside worklet callbacks need the `'worklet'` directive; callbacks passed to Reanimated hooks are workletized automatically.
 
 ## Testing
 
-See `references/testing-quality.md` for the full testing strategy.
+- Test behaviour, not implementation. Query by role, then label, then text; `testID` last.
+- `jest-expo` preset mocks most native modules; add manual mocks only for the rest.
+- Meaningful coverage on business logic, not 100% on utilities.
+- One Maestro flow per critical journey: sign in, primary happy path, primary error path.
 
-- Test behaviour, not implementation. Query by accessible role, label, or `testID` — not component tree structure.
-- Mock native modules at the Jest preset level (`jest-expo` does most of this).
-- Aim for meaningful coverage on business logic modules; 100% coverage on every utility file is not the goal.
-- One E2E Maestro flow per critical user journey (sign in, primary happy path, primary error path).
+## References
 
-## Security and Privacy
-
-- HTTPS only. No plain HTTP in production.
-- Credentials and tokens in `expo-secure-store`. Never in AsyncStorage, MMKV, or state.
-- No tokens, passwords, or PII in logs, analytics events, or crash reports.
-- Deep-link validation: verify host and path before acting on a deep-link payload.
-
-## Accessibility
-
-- `accessibilityLabel` on all interactive elements that lack visible text.
-- Minimum 48 × 48 dp touch targets.
-- Adequate contrast (WCAG AA at minimum).
-- Test with VoiceOver (iOS) and TalkBack (Android) for any new screen.
-
-## Collaboration
-
-- Match the repository's commit and branch style from recent history.
-- Keep changes focused and reviewable.
-- Keep `docs/` in sync with structural changes.
-
-## When this skill applies
-
-Load on demand when working on React Native or Expo code. Always defer to the active repository's own rules, `CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`, and reference feature implementations when they conflict with anything here. Do not impose stack choices from this file onto a repo that already has a different established stack unless migrating is an explicit goal of the ticket.
+| File | Read when |
+|------|-----------|
+| `references/stack-radar.md` | Choosing or upgrading any library; checking versions or frozen APIs |
+| `references/architecture-feature-first.md` | Repo is or will be feature-first |
+| `references/architecture-layer-first.md` | Repo is or will be layer-first |
+| `references/clean-code-solid.md` | Reviewing or designing components, hooks, API clients, error mapping |
+| `references/testing-quality.md` | Writing tests, Jest/Biome/TS config, CI or git hooks |

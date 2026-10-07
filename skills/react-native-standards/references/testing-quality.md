@@ -35,11 +35,9 @@ The ratios are guidelines, not targets. A well-structured project with 30 Jest t
 import type { Config } from 'jest';
 
 const config: Config = {
+  // jest-expo already ignores RN/Expo packages; extend its transformIgnorePatterns only for extra untranspiled deps.
   preset: 'jest-expo',
-  transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg)',
-  ],
-  setupFilesAfterFramework: ['@testing-library/react-native/extend-expect'],
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   coverageThreshold: {
     global: { branches: 70, functions: 70, lines: 70 },
   },
@@ -55,14 +53,13 @@ export default config;
 // ✅ — tests what the user sees
 test('displays error message when sign in fails', async () => {
   server.use(http.post('/auth/sign-in', () => HttpResponse.error()));
-  const { getByRole, getByText } = render(<SignInScreen />);
+  const user = userEvent.setup();
+  render(<SignInScreen />);
 
-  fireEvent.changeText(getByRole('textbox', { name: /email/i }), 'test@example.com');
-  fireEvent.press(getByRole('button', { name: /sign in/i }));
+  await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+  await user.press(screen.getByRole('button', { name: /sign in/i }));
 
-  await waitFor(() => {
-    expect(getByText(/failed to sign in/i)).toBeTruthy();
-  });
+  expect(await screen.findByText(/failed to sign in/i)).toBeOnTheScreen();
 });
 
 // ❌ — tests implementation details
@@ -72,7 +69,7 @@ test('calls setIsLoading(true) on submit', () => { ... });
 ### Mocking MSW for network requests
 
 ```ts
-// Use MSW v2 for request interception in tests
+// jest.setup.ts — MSW v2 for request interception in tests
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
@@ -115,7 +112,7 @@ getByTestId       // last resort; use testID only when no semantic query works
 ```
 
 - Wrap the component in all providers it needs (QueryClientProvider, navigation mock, Zustand store).
-- Use `user-event` for realistic events over `fireEvent` where available.
+- Prefer `userEvent` over `fireEvent`; it runs the full press/typing event sequence.
 
 ## Layer 3 — E2E Tests (Maestro)
 
@@ -172,8 +169,8 @@ Detox is slower to set up and slower to run. Run it nightly or on a release bran
 ```json
 // biome.json
 {
-  "$schema": "https://biomejs.dev/schemas/1.9/schema.json",
-  "organizeImports": { "enabled": true },
+  "$schema": "https://biomejs.dev/schemas/2.0.0/schema.json",
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,
     "rules": {

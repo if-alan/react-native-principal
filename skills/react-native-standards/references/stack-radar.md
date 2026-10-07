@@ -155,14 +155,12 @@ Any code relying on the items below must be flagged by `/rn-triage`. Do not intr
 
 | Item | Status | Frozen/EOL | Reason |
 |------|--------|------------|--------|
-| Legacy Architecture (Bridge) | FROZEN | Jun 2025 | Removed in RN 0.82. No new features or fixes. |
+| Legacy Architecture (Bridge) | REMOVED | Frozen Jun 2025, removed RN 0.82 | New Architecture is the only runtime. |
 | `react-test-renderer` | DEPRECATED | SDK 55 | Replaced by React Native Testing Library |
 | Old Architecture `NativeModules` API | FROZEN | RN 0.82 | Use Expo Modules API or Nitro |
 | AsyncStorage (new usage) | SUNSET | — | Superseded by MMKV; retain only for migration paths |
-| LiveData / MobX (new usage) | AVOID | — | Community preference shifted to Zustand/Jotai/TanStack Query |
+| MobX (new usage) | AVOID | — | Community preference shifted to Zustand/Jotai/TanStack Query |
 | Redux (new projects) | AVOID | — | Acceptable in existing Redux codebases; do not start new projects with it |
-| XML layouts / View Binding | N/A RN | — | Android-only artefact; not applicable |
-| `GlobalScope` coroutines | N/A RN | — | Android-only; see android-standards skill |
 | Yarn Berry PnP | INCOMPATIBLE | — | Metro cannot resolve PnP symlinks |
 | ESLint v8 | EOL | Oct 2024 | Migrate to ESLint v9 flat config |
 | Detox as primary E2E (new projects) | RECONSIDER | — | Maestro preferred for new projects unless deep native sync is required |

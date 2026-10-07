@@ -1,75 +1,14 @@
 # Clean Code and SOLID in React Native
 
-Practical application of clean-code principles and SOLID design to a React Native / TypeScript codebase. These are engineering standards, not abstract philosophy. Each rule states what to do and what the violation looks like.
+Project-specific rules on top of standard clean-code practice (intent-revealing names, small single-purpose functions, comments explain *why*, immutable updates). Each rule states what to do and what the violation looks like.
 
-## Clean Code Fundamentals
+## Conventions
 
-### Names communicate intent
+- Boolean names start with `is`, `has`, `can`, or `should`. Only functions that call hooks are named `use*`.
+- TODO comments carry a tracking reference: `// TODO(#1234): remove after migration`.
+- Zustand updates always go through `set()` with a new object; never mutate state in place.
 
-```ts
-// ❌
-const d = new Date();
-const arr = users.filter((u) => u.a);
-
-// ✅
-const createdAt = new Date();
-const activeUsers = users.filter((user) => user.isActive);
-```
-
-- Avoid abbreviations unless they are universal (e.g. `id`, `url`, `api`, `db`).
-- Boolean names start with `is`, `has`, `can`, or `should`.
-- Functions are verbs: `fetchOrder`, `validateForm`, `applyDiscount`.
-
-### Functions do one thing
-
-```ts
-// ❌ — fetches, transforms, and navigates
-async function handleSubmit() {
-  const raw = await api.post('/orders', payload);
-  const order = { id: raw.order_id, total: raw.total_amount };
-  navigation.navigate('Confirmation', { orderId: order.id });
-}
-
-// ✅ — each concern is named and isolated
-const { mutate: submitOrder } = useSubmitOrder();
-// useSubmitOrder handles fetch, transform, and navigation side effect
-```
-
-- Keep functions under 20 lines as a signal, not a ceiling. When a function grows, look for a named concept to extract.
-- One level of abstraction per function: don't mix high-level orchestration with low-level DOM/RN manipulation in the same block.
-
-### No comments that narrate code
-
-```ts
-// ❌
-// Increment counter
-count++;
-
-// ✅ — code is self-explanatory; comment only when the *why* is non-obvious
-// Offset by 1 because the API uses 1-based page indices
-const pageParam = currentPage + 1;
-```
-
-- Comments explain **why**, not **what**. If the what needs a comment, rename the variable or extract the function.
-- TODO comments must include a tracking reference: `// TODO(#1234): remove after migration`.
-
-### Prefer immutability
-
-```ts
-// ❌
-items.push(newItem);
-user.name = 'Abu Faruq';
-
-// ✅
-const updatedItems = [...items, newItem];
-const updatedUser = { ...user, name: 'Abu Faruq' };
-```
-
-- Use `const` by default. `let` only when mutation is genuinely required.
-- `Readonly<T>` and `as const` at module boundaries.
-- In Zustand: always `set()` with an immutable update, never mutate state directly.
-
-### Handle errors explicitly
+## Errors are mapped, never swallowed
 
 ```ts
 // ❌
@@ -88,61 +27,41 @@ try {
 }
 ```
 
-- Never swallow exceptions. Log and rethrow, or convert to a domain error.
-- Map API/native errors to typed domain errors before they reach UI.
+Map API/native errors to typed domain errors at the API boundary so UI only handles known error types.
 
----
-
-## SOLID in React Native
-
-### S — Single Responsibility
-
-One component, one job. One hook, one concern.
+## S — One component, one job
 
 ```tsx
-// ❌ — UserCard fetches data, displays it, and handles deletion
+// ❌ — fetches, holds server state in useState, and mutates
 function UserCard({ userId }: { userId: string }) {
   const [user, setUser] = useState<User | null>(null);
   useEffect(() => { api.users.get(userId).then(setUser); }, [userId]);
-  const handleDelete = () => api.users.delete(userId);
   return <View>...</View>;
 }
 
-// ✅
+// ✅ — data and mutation in hooks, rendering in a view
 function UserCard({ userId }: { userId: string }) {
-  const { user, isLoading } = useUser(userId);       // fetch responsibility in hook
-  const { deleteUser } = useDeleteUser(userId);      // mutation responsibility in hook
+  const { data: user, isLoading } = useUser(userId);
+  const { mutate: deleteUser } = useDeleteUser(userId);
   if (isLoading) return <Skeleton />;
-  return <UserCardView user={user!} onDelete={deleteUser} />;
+  if (!user) return <EmptyState />;
+  return <UserCardView user={user} onDelete={deleteUser} />;
 }
 ```
 
-### O — Open / Closed
+## O — Extend through slots, not variant flags
 
-Extend via props and composition, not modification.
+Prefer `leftIcon`, `header`, `footer`, and `children` over growing unions like `variant: 'primary' | 'icon-primary'`.
 
-```tsx
-// ❌ — must edit Button to add an icon variant
-function Button({ label, variant }: { label: string; variant: 'primary' | 'icon-primary' }) { ... }
-
-// ✅ — compose via props; the component is closed for modification, open for extension
-function Button({ label, leftIcon, rightIcon, variant }: ButtonProps) { ... }
-```
-
-- Use render props or slot props (`leftIcon`, `header`, `footer`) for content extension.
-- Prefer `children` and prop composition over prop-drilling variant flags.
-
-### L — Liskov Substitution
-
-A component that wraps another must honour the wrapped component's contract.
+## L — Wrappers honour the wrapped contract
 
 ```tsx
-// ❌ — CustomInput strips onChange, breaking the TextInput contract
-function CustomInput({ style }: { style?: StyleProp<ViewStyle> }) {
+// ❌ — drops every TextInput prop except style
+function CustomInput({ style }: { style?: StyleProp<TextStyle> }) {
   return <TextInput style={style} />;
 }
 
-// ✅ — accepts all TextInput props and merges them
+// ✅
 type CustomInputProps = TextInputProps & { containerStyle?: StyleProp<ViewStyle> };
 function CustomInput({ containerStyle, style, ...rest }: CustomInputProps) {
   return (
@@ -153,89 +72,58 @@ function CustomInput({ containerStyle, style, ...rest }: CustomInputProps) {
 }
 ```
 
-### I — Interface Segregation
-
-Hooks and components should accept only what they actually use.
+## I — Depend on the minimal shape
 
 ```ts
-// ❌ — hook depends on the full User object but only reads id and name
-function useDisplayName(user: User): string {
-  return `${user.firstName} ${user.lastName}`;
-}
+// ❌ — requires a full User but only reads two fields
+function formatDisplayName(user: User): string { ... }
 
-// ✅ — depend on the minimal interface
-interface DisplayableUser { firstName: string; lastName: string; }
-function useDisplayName(user: DisplayableUser): string {
+// ✅
+function formatDisplayName(user: Pick<User, 'firstName' | 'lastName'>): string {
   return `${user.firstName} ${user.lastName}`;
 }
 ```
 
-- Components declare their own prop interfaces. They do not accept giant context objects and destructure one field.
-- If a hook parameter is a subset of a larger type, define that subset explicitly or use `Pick<T, K>`.
+Components declare their own prop interfaces; they do not take a large context object to read one field.
 
-### D — Dependency Inversion
-
-Depend on abstractions (function signatures, types) not concrete implementations.
+## D — Hooks depend on the typed API facade
 
 ```ts
-// ❌ — hook is tightly coupled to the axios instance
+// ❌ — coupled to the HTTP library
 import { axiosInstance } from '@/lib/api/axiosInstance';
-function useUser(id: string) {
-  return useQuery({ queryKey: ['user', id], queryFn: () => axiosInstance.get(`/users/${id}`) });
-}
+const useUser = (id: string) =>
+  useQuery({ queryKey: ['user', id], queryFn: () => axiosInstance.get(`/users/${id}`) });
 
-// ✅ — depend on the typed API abstraction
+// ✅ — typed facade returns domain models; tests swap the implementation behind it
 import { api } from '@/lib/api';
-function useUser(id: string) {
-  return useQuery({ queryKey: ['user', id], queryFn: () => api.users.getById(id) });
-}
+const useUser = (id: string) =>
+  useQuery({ queryKey: ['user', id], queryFn: () => api.users.getById(id) });
 ```
 
-- The API client is a typed facade. Hooks import from it, not from the HTTP library.
-- Tests inject fake implementations through the same abstraction.
+## React Native patterns
 
----
-
-## React Native–Specific Patterns
-
-### Avoid useEffect for derived state
+**Derived state is computed, not synced.**
 
 ```ts
 // ❌
 const [displayName, setDisplayName] = useState('');
-useEffect(() => { setDisplayName(`${user.firstName} ${user.lastName}`); }, [user]);
+useEffect(() => { setDisplayName(formatDisplayName(user)); }, [user]);
 
 // ✅
-const displayName = `${user.firstName} ${user.lastName}`;
-// or with useMemo if expensive
-const displayName = useMemo(() => computeDisplayName(user), [user]);
+const displayName = formatDisplayName(user);
 ```
 
-### Stable callback references
+**Memoization.** With React Compiler enabled, write plain callbacks and values. Without it, add `useCallback` / `React.memo` only where a profiled re-render problem exists.
 
-```tsx
-// ❌ — new function on every render; breaks memo on child
-<OrderList onSelect={(id) => navigate(id)} />
-
-// ✅
-const handleSelect = useCallback((id: string) => navigate(id), [navigate]);
-<OrderList onSelect={handleSelect} />
-```
-
-### Event handling in Reanimated
+**Worklets.** Callbacks passed to `useAnimatedStyle`, `useDerivedValue`, and Gesture Handler `Gesture.*()` builders are workletized automatically. Custom helpers they call must declare `'worklet'`, or the UI thread throws.
 
 ```ts
-// Every function called inside useAnimatedStyle or useAnimatedGestureHandler
-// must be a worklet — otherwise it runs on the JS thread and causes a crash.
-const style = useAnimatedStyle(() => {
+function clampOpacity(value: number): number {
   'worklet';
-  return { opacity: withTiming(isVisible.value ? 1 : 0) };
-});
+  return Math.min(1, Math.max(0, value));
+}
+
+const style = useAnimatedStyle(() => ({ opacity: clampOpacity(progress.value) }));
 ```
 
-### Prefer composition over deep prop drilling
-
-When props need to pass through more than two component levels, consider:
-1. A custom hook that provides the value at the consumption point
-2. A Zustand atom or selector scoped to the concern
-3. React Context (only if the update frequency is low — static config, theme, locale)
+**Prop drilling beyond two levels.** Prefer, in order: a hook at the consumption point, a scoped Zustand selector, then React Context (only for low-frequency values such as theme, locale, or static config).

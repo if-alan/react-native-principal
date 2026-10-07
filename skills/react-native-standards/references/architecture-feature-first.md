@@ -63,7 +63,7 @@ export { OrderDetailScreen as default } from '@/features/orders/screens/OrderDet
 // features/orders/screens/OrderDetailScreen.tsx  ← testable component
 export function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { order, isLoading, error } = useOrder(id);
+  const { data: order, isLoading, error } = useOrder(id);
   // ...
 }
 ```
@@ -71,7 +71,7 @@ export function OrderDetailScreen() {
 ## Feature hooks
 
 - One hook per query or mutation.
-- Hooks return typed data, loading state, and error — never raw `QueryResult`.
+- Hooks may return the TanStack Query result directly. Wrap it only when mapping to a domain shape (e.g. `{ order, isLoading, error }`); pick one style per repo.
 - Side effects (navigation after mutation, analytics) live in the hook, not the component.
 
 ```ts

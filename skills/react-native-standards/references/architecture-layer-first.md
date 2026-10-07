@@ -63,7 +63,7 @@ Same rule as in feature-first: screens are thin. The layer-first variant is stri
 ```tsx
 // screens/OrderDetailScreen.tsx
 export function OrderDetailScreen({ orderId }: { orderId: string }) {
-  const { order, isLoading, error } = useOrder(orderId);
+  const { data: order, isLoading, error } = useOrder(orderId);
 
   if (isLoading) return <LoadingState />;
   if (error || !order) return <ErrorState error={error} />;
@@ -73,7 +73,7 @@ export function OrderDetailScreen({ orderId }: { orderId: string }) {
 
 ## Hooks
 
-Each hook encapsulates one server-state concern or one piece of business behaviour.
+Each hook encapsulates one server-state concern or one piece of business behaviour. Returning the TanStack Query result directly is fine; wrap it only when mapping to a domain shape.
 
 ```ts
 // hooks/useOrder.ts
