@@ -13,7 +13,7 @@ bash react-native-principal/install-react-native-principal.sh --target cursor   
 bash react-native-principal/install-react-native-principal.sh --target opencode # opencode only
 ```
 
-Idempotent — safe to run multiple times. Restart your AI tool after installation for hooks to take effect.
+Idempotent — safe to run multiple times. Restart your AI tool after installation for hooks to take effect. To update an existing install, see [Update the toolkit](#update-the-toolkit).
 
 ### Requirements
 
@@ -90,34 +90,104 @@ The skill ships with a pre-seeded `react-native-standards/references/stack-radar
 
 Run `/rn-radar` every 90 days (the hook will remind you) to keep it current. Every proposed update requires your explicit approval — nothing is auto-adopted.
 
+## 5. How the orchestrator works
+
+`rn-principal` routes each request to one workflow. The workflow commands start the worker sub-agents. Workers return results and do not write files; the orchestrator or the command writes them. You can also run `/rn-triage`, `/rn-docs`, `/rn-scaffold`, or `/rn-radar` directly.
+
+```mermaid
+flowchart TD
+    you["You"] --> rnCmd["/rn router"]
+    you --> mention["@rn-principal"]
+    you -.->|"RN prompt or RN workspace"| hook["detect-rn-context hook"]
+    rnCmd --> principal["rn-principal orchestrator"]
+    mention --> principal
+    hook -.->|"reminder"| principal
+    principal --> triageCmd["/rn-triage"]
+    principal --> docsCmd["/rn-docs"]
+    principal --> scaffoldCmd["/rn-scaffold"]
+    principal --> radarCmd["/rn-radar"]
+    triageCmd -->|"after implementation"| critic["rn-standards-critic"]
+    scaffoldCmd -->|"before writing files"| critic
+    docsCmd -->|"one per module, parallel"| analyzer["rn-codebase-analyzer"]
+    radarCmd -->|"one per topic, parallel"| researcher["rn-radar-researcher"]
+```
+
+### Agents
+
+| Agent | Role | Called by | Returns |
+|-------|------|-----------|---------|
+| `rn-principal` | Routes the request, enforces the gates, merges worker results, and writes files | `/rn`, `@rn-principal`, or the hook reminder | `ROUTED`, `IMPLEMENTED`, `DOCUMENTED`, or `BLOCKED` |
+| `rn-codebase-analyzer` | Reads one module and returns YAML for its shape, flows, tech debt, and proposed memories | `/rn-docs`, one per module in parallel, or one agent with `--scope` | YAML |
+| `rn-standards-critic` | Reviews a diff against the standards and the stack radar | `/rn-triage` after implementation; `/rn-scaffold` before any file is written | `APPROVED`, `APPROVED_WITH_WARNINGS`, or `BLOCKED` |
+| `rn-radar-researcher` | Researches one ecosystem topic and cites sources. Ten topics: framework, navigation, state, storage, animation, styling, testing, build, native modules, linting | `/rn-radar`, one per topic in parallel | Findings report |
+
+### Commands
+
+| Command | What it does | Sub-agent | Skills it loads |
+|---------|--------------|-----------|-----------------|
+| `/rn` | Routes to one workflow | None | `rn-principal` rules |
+| `/rn-triage` | Gate before code, then memories and tech debt. The loop is in section 3 | `rn-standards-critic` | `react-native-standards`, `react-native-triage` |
+| `/rn-docs` | Writes the app docs, or `FEATURE.md` with `--scope` | `rn-codebase-analyzer` | `react-native-docs`, `react-native-standards` |
+| `/rn-scaffold` | Creates a feature, screen, hook, component, store slice, or API client | `rn-standards-critic` | `react-native-standards`, `react-native-triage` (steps 1–4) |
+| `/rn-radar` | Refreshes the stack radar and asks about each proposed change | `rn-radar-researcher` | None. Reads `stack-radar.md` |
+
+### Skills
+
+| Skill | Contents | Loaded by |
+|-------|----------|-----------|
+| `react-native-standards` | Architecture, stack defaults, clean code, state, performance, testing | `rn-principal` (preloaded), `/rn-triage`, `/rn-docs`, `/rn-scaffold` |
+| `react-native-triage` | Seven-step gate, plus a stop when quality cannot be met inside the scope | `rn-principal` (preloaded), `/rn-triage`, `/rn-scaffold` (steps 1–4) |
+| `react-native-docs` | Discovery scan (ADOPT / EXTEND / CONFLICT), ownership labels, no overwrite without approval | `/rn-docs` |
+
+`react-native-standards` has five reference files, including `stack-radar.md`. `react-native-docs` has six templates. Every workflow reads `stack-radar.md`. Only `/rn-radar` writes it, and only after you approve each change. `rn-principal` preloads `react-native-standards` and `react-native-triage`.
+
+### Hook
+
+`detect-rn-context` adds a five-point reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `MEMORIES.md` and `TECH.md`. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
+
+- **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder's `package.json` lists `react-native`.
+- **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is a React Native project. A chat opened outside a React Native workspace gets no reminder.
+- **opencode** (`chat.message` plugin): React Native keywords only. It does not check `package.json` and does not remind you about the radar.
+
+### AI tool access
+
+| Agent | Claude Code | Cursor | opencode |
+|-------|-------------|--------|----------|
+| `rn-principal` | `Read`, `Glob`, `Grep`, `Bash`, `Write`, `Edit`, `Agent`, `AskUserQuestion`, `Skill` | Inherits the tools of the agent that calls it | Primary agent; no extra denies |
+| Analyzer and critic | `Read`, `Grep`, `Glob`, model `sonnet` | Read-only, session model | `edit`, `bash`, web, and `task` denied; caller's model |
+| Researcher | Those reads, plus `WebFetch` and `WebSearch`, model `sonnet` | Read-only, session model | Web search allowed; `edit`, `bash`, and `task` denied; caller's model |
+
+Claude Code installs the agents as symlinks. Cursor symlinks `rn-principal` and writes generated copies of the three workers with the `model` line removed. opencode writes copies with rewritten frontmatter.
+
 ## Reference
-
-### What it installs
-
-| Component | Type | Description |
-|-----------|------|-------------|
-| `react-native-standards` | Skill | Architecture patterns, stack preferences, clean code, SOLID, performance, testing |
-| `react-native-triage` | Skill | Pre-implementation gate: classification, scope ceiling, quality floor, time-bomb guard |
-| `react-native-docs` | Skill | Discovery-before-authoring protocol, app and feature-scale docs, ownership markers, no-overwrite contract |
-| `rn-principal` | Agent | Orchestrator persona — routes RN work; spawn workers |
-| `rn-codebase-analyzer` | Agent | Analyzes one module, route group, or `--scope` unit; returns structured YAML for docs merge |
-| `rn-standards-critic` | Agent | Post-implementation code review against standards and stack radar |
-| `rn-radar-researcher` | Agent | Researches one topic area and returns findings for radar review |
-| `/rn` | Command | Router — pick triage / docs / scaffold / radar |
-| `/rn-triage` | Command | Full triage workflow with memory gate and standards critique |
-| `/rn-docs` | Command | Documents a new or existing app, or one feature via `--scope` |
-| `/rn-scaffold` | Command | Scaffolds features, screens, hooks, components with pre-write critique |
-| `/rn-radar` | Command | Updates the stack radar after parallel research with per-change approval |
-| `detect-rn-context` | Hook | Injects context on RN-related prompts; nudges `/rn-radar` when stale |
 
 ### Target support
 
 | Capability | Claude Code | Cursor | opencode |
 |------------|-------------|--------|---------|
-| Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skill/` |
-| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) |
+| Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skills/` |
+| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` (`rn-principal` symlink; workers are generated copies) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) |
 | Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` |
-| Hook | `UserPromptSubmit` | `beforeSubmitPrompt` | `chat.message` plugin |
+| Hook | `UserPromptSubmit` | `sessionStart` | `chat.message` plugin |
+
+### Update the toolkit
+
+When this repo has new commits, pull them, run the installer again, and restart your AI tool. Pass the same `--target` you installed with; no flag means all three tools.
+
+```bash
+git pull
+bash react-native-principal/install-react-native-principal.sh   # add your --target
+```
+
+`git pull` alone updates only the symlinked files. The hook script, the three Cursor workers, and everything opencode installs except the skills are copies; they change only when the installer runs.
+
+- Commit or stash local changes before you pull. `/rn-radar` writes `stack-radar.md` inside this repo, and Git stops a pull that would overwrite an uncommitted change.
+- Make changes in this repo, not in the installed copies. Edits to a copy do not survive the next run.
+- If an update renames or removes an agent, command, or skill, the installer does not remove the old one. Delete it from the folders in [Target support](#target-support).
+- The docs in your apps stay as they are. If the update changed `skills/react-native-docs/`, run `/rn-docs --brownfield` in the app. It regenerates files marked `agent-owned` and shows a diff before it changes any other file.
+- A submodule checkout that is not on a branch cannot `git pull`. Run `git submodule update --remote <path>` from the parent repo, then the installer.
+
+This updates the toolkit itself. To refresh the library versions it recommends, run `/rn-radar` (section 4).
 
 ### Project docs it creates
 
