@@ -2,16 +2,21 @@
 # detect-rn-context.sh — injects React Native context into AI prompts.
 #
 # Behaviours:
-#   1. If the prompt is about React Native / Expo work, or if the cwd contains a
-#      React Native project, inject a reminder to load react-native-standards and
-#      run /rn-triage before writing code.
+#   1. Claude: if the prompt is about React Native / Expo, or the working
+#      directory is an RN project, inject a reminder to load react-native-standards
+#      and run /rn-triage before writing code.
+#      Cursor sessionStart: inject when the workspace is an RN project. There is
+#      no prompt yet, so keyword matching does not run.
 #   2. If the stack radar is stale (older than review_interval_days), append a
 #      nudge to run /rn-radar.
 #
 # Output dialects:
 #   (default)  Claude Code UserPromptSubmit — hookSpecificOutput JSON
-#   --json     Cursor beforeSubmitPrompt    — {"additional_context": "..."}
+#   --json     Cursor sessionStart          — {"additional_context": "..."}
 #   --text     opencode chat.message plugin — plain text on stdout
+#
+# Cursor user hooks run with cwd ~/.cursor, so sessionStart also checks
+# workspace_roots from the hook payload (jq required for that field).
 #
 # Kill switch: export RN_AGENT_DISABLED=1
 # Idempotent: safe to run multiple times.
@@ -33,45 +38,69 @@ fi
 
 # ── Read prompt from stdin (Claude/Cursor/opencode all send JSON on stdin) ───
 PROMPT=""
+INPUT=""
+HOOK_EVENT=""
 if [ -t 0 ]; then
     # No stdin (called directly for testing)
     PROMPT="${2:-}"
 else
     INPUT=$(cat)
     # Claude: {"prompt": "..."}
-    # Cursor: {"userMessage": "..."} or {"prompt": "..."}
+    # Cursor: {"prompt": "...", "hook_event_name": "sessionStart", "workspace_roots": [...]}
     # opencode: {"message": "..."}
     if command -v jq &>/dev/null; then
-        PROMPT=$(echo "$INPUT" | jq -r '.prompt // .userMessage // .message // ""' 2>/dev/null || true)
+        PROMPT=$(printf '%s' "$INPUT" | jq -r '.prompt // .userMessage // .message // ""' 2>/dev/null || true)
+        HOOK_EVENT=$(printf '%s' "$INPUT" | jq -r '.hook_event_name // ""' 2>/dev/null || true)
     else
         # Fallback: grep for common patterns
-        PROMPT=$(echo "$INPUT" | grep -o '"prompt":"[^"]*"' | cut -d'"' -f4 || true)
+        PROMPT=$(printf '%s' "$INPUT" | grep -o '"prompt":"[^"]*"' | cut -d'"' -f4 || true)
+        HOOK_EVENT=$(printf '%s' "$INPUT" | grep -o '"hook_event_name":"[^"]*"' | cut -d'"' -f4 || true)
     fi
 fi
 
-# ── Skip slash commands and very short prompts ────────────────────────────────
-if echo "$PROMPT" | grep -qE '^/[a-zA-Z]'; then
-    exit 0
+# Cursor sessionStart has no user prompt. --json is that dialect.
+SESSION_START=false
+if [ "$DIALECT" = "cursor" ] || [ "$HOOK_EVENT" = "sessionStart" ]; then
+    SESSION_START=true
 fi
-if [ "${#PROMPT}" -lt 10 ]; then
-    exit 0
+
+# ── Skip slash commands and very short prompts (per-prompt hooks only) ───────
+if [ "$SESSION_START" = false ]; then
+    if echo "$PROMPT" | grep -qE '^/[a-zA-Z]'; then
+        exit 0
+    fi
+    if [ "${#PROMPT}" -lt 10 ]; then
+        exit 0
+    fi
 fi
 
 # ── Detect RN context ─────────────────────────────────────────────────────────
 IS_RN_PROMPT=false
 IS_RN_PROJECT=false
 
-# Keyword match in prompt
-RN_KEYWORDS='react.native|expo|metro|hermes|eas build|eas update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist'
-if echo "$PROMPT" | grep -qiE "$RN_KEYWORDS"; then
-    IS_RN_PROMPT=true
+package_is_rn() {
+    local dir="$1"
+    [ -n "$dir" ] && [ -f "$dir/package.json" ] && grep -q '"react-native"' "$dir/package.json" 2>/dev/null
+}
+
+# Keyword match in prompt. sessionStart has no prompt yet.
+if [ "$SESSION_START" = false ]; then
+    RN_KEYWORDS='react.native|expo|metro|hermes|eas build|eas update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist'
+    if echo "$PROMPT" | grep -qiE "$RN_KEYWORDS"; then
+        IS_RN_PROMPT=true
+    fi
 fi
 
-# Check current directory for a React Native project
-if [ -f "package.json" ]; then
-    if grep -q '"react-native"' package.json 2>/dev/null; then
-        IS_RN_PROJECT=true
-    fi
+# Working directory, then each workspace root from the hook payload.
+if package_is_rn "."; then
+    IS_RN_PROJECT=true
+elif [ -n "$INPUT" ] && command -v jq &>/dev/null; then
+    while IFS= read -r root; do
+        if package_is_rn "$root"; then
+            IS_RN_PROJECT=true
+            break
+        fi
+    done < <(printf '%s' "$INPUT" | jq -r '.workspace_roots[]? // empty' 2>/dev/null || true)
 fi
 
 # No signal — exit cleanly
@@ -130,7 +159,7 @@ MSG=$(printf '%s\n' "${CONTEXT_LINES[@]}")
 
 case "$DIALECT" in
     cursor)
-        # Cursor beforeSubmitPrompt: {"additional_context": "..."}
+        # Cursor sessionStart: {"additional_context": "..."}
         if command -v jq &>/dev/null; then
             jq -n --arg ctx "$MSG" '{"additional_context": $ctx}'
         else

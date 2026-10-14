@@ -1,7 +1,8 @@
 ---
 name: rn-principal
 description: Principal React Native Engineer orchestrator. Routes React Native / Expo work to /rn-triage, /rn-docs, /rn-scaffold, or /rn-radar. Load this agent for any RN implementation, architecture, or documentation task. Spawns analyzer, critic, and researcher sub-agents; never skips triage before code changes.
-tools: [Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion]
+tools: [Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, Skill]
+skills: [react-native-standards, react-native-triage]
 invoked_by: [user (Agent tool or @rn-principal), commands/rn.md]
 spawns: [agents/rn-codebase-analyzer.md, agents/rn-standards-critic.md, agents/rn-radar-researcher.md]
 returns: ROUTED | IMPLEMENTED | DOCUMENTED | BLOCKED

@@ -7,7 +7,7 @@
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
 #   Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher
 #   Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar
-#   Hook:     detect-rn-context (UserPromptSubmit / beforeSubmitPrompt / chat.message)
+#   Hook:     detect-rn-context (UserPromptSubmit / sessionStart / chat.message)
 #
 # Strategy:
 #   Claude + Cursor — symlinks (source of truth stays in this repo)
@@ -75,6 +75,44 @@ ensure_symlink() {
 
     ln -s "$source" "$target"
     echo "${pad}Linked $source → $target"
+}
+
+# Cursor worker agents are copies: drop Claude's `model: sonnet` alias so Cursor
+# inherits the session model. Replace an older symlink on re-run.
+write_cursor_worker() {
+    local source="$1"
+    local target="$2"
+    local pad="${3:-}"
+    local tmp
+    local parent
+    parent="$(dirname "$target")"
+    mkdir -p "$parent"
+    tmp="$(mktemp)"
+    awk '
+        NR==1 && $0=="---" { print; infm=1; next }
+        infm==1 && $0=="---" { print; infm=0; next }
+        infm==1 && $0 ~ /^model:/ { next }
+        { print }
+    ' "$source" > "$tmp"
+
+    if [ -f "$target" ] && [ ! -L "$target" ] && cmp -s "$tmp" "$target"; then
+        echo "${pad}Already current, skipping."
+        rm -f "$tmp"
+        return 0
+    fi
+
+    if [ -L "$target" ]; then
+        echo "${pad}Replacing symlink with a generated copy."
+        rm "$target"
+    elif [ -e "$target" ] && { [ ! -f "$target" ] || ! grep -q '^readonly: true$' "$target"; }; then
+        local backup="${target}.bak-${STAMP}"
+        echo "${pad}Backing up existing file → $backup"
+        mv "$target" "$backup"
+    fi
+
+    cp "$tmp" "$target"
+    rm -f "$tmp"
+    echo "${pad}Wrote $target (model line removed)"
 }
 
 # Print a file's content minus its leading YAML frontmatter block.
@@ -178,9 +216,11 @@ install_cursor() {
 
     echo "==> [cursor] Installing agents..."
     mkdir -p "$CURSOR_DIR/agents"
-    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    echo "    → $CURSOR_DIR/agents/rn-principal.md"
+    ensure_symlink "$SCRIPT_DIR/agents/rn-principal.md" "$CURSOR_DIR/agents/rn-principal.md" "      "
+    for agent in rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
-        ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
+        write_cursor_worker "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [cursor] Installing commands..."
@@ -203,24 +243,25 @@ install_cursor() {
     fi
 
     if ! require_jq_warn "$HOOKS_FILE"; then
-        echo "Manually add to ~/.cursor/hooks.json under hooks.beforeSubmitPrompt:"
+        echo "Manually add to ~/.cursor/hooks.json under hooks.sessionStart:"
         echo "  {\"command\": \"$CURSOR_DIR/hooks/detect-rn-context-rn.sh --json\"}"
+        echo "Remove any beforeSubmitPrompt entry whose command contains detect-rn-context-rn."
         return 0
     fi
 
     local HOOK_CMD="$CURSOR_DIR/hooks/detect-rn-context-rn.sh --json"
-
-    if jq -e ".hooks.beforeSubmitPrompt[]? | select((.command // \"\") | contains(\"detect-rn-context-rn\"))" \
-        "$HOOKS_FILE" >/dev/null 2>&1; then
-        echo "    Hook already exists, skipping."
-    else
-        local UPDATED
-        UPDATED=$(jq --arg cmd "$HOOK_CMD" '
-            .hooks.beforeSubmitPrompt = ((.hooks.beforeSubmitPrompt // []) + [{"command": $cmd}])
-        ' "$HOOKS_FILE")
-        echo "$UPDATED" > "$HOOKS_FILE"
-        echo "    Hook added to hooks.json (beforeSubmitPrompt)."
-    fi
+    local UPDATED
+    UPDATED=$(jq --arg cmd "$HOOK_CMD" '
+        if .hooks.beforeSubmitPrompt then
+            .hooks.beforeSubmitPrompt |= map(select((.command // "") | contains("detect-rn-context-rn") | not))
+        else . end
+        | if ((.hooks.sessionStart // []) | map(.command // "") | any(contains("detect-rn-context-rn")))
+          then .
+          else .hooks.sessionStart = ((.hooks.sessionStart // []) + [{"command": $cmd}])
+          end
+    ' "$HOOKS_FILE")
+    echo "$UPDATED" > "$HOOKS_FILE"
+    echo "    Hook registered under hooks.sessionStart."
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -231,9 +272,21 @@ install_opencode() {
 
     echo "==> [opencode] Installing skills..."
     for skill in react-native-standards react-native-triage react-native-docs; do
-        echo "    → $OC_DIR/skill/$skill"
-        ensure_symlink "$SCRIPT_DIR/skills/$skill" "$OC_DIR/skill/$skill" "      "
+        echo "    → $OC_DIR/skills/$skill"
+        ensure_symlink "$SCRIPT_DIR/skills/$skill" "$OC_DIR/skills/$skill" "      "
+        local stale="$OC_DIR/skill/$skill"
+        if [ -L "$stale" ]; then
+            local current
+            current="$(readlink "$stale")"
+            if [ "$current" = "$SCRIPT_DIR/skills/$skill" ]; then
+                rm "$stale"
+                echo "      Removed stale singular-path link: $stale"
+            fi
+        fi
     done
+    if [ -d "$OC_DIR/skill" ]; then
+        rmdir "$OC_DIR/skill" 2>/dev/null || true
+    fi
 
     echo "==> [opencode] Installing agents..."
     mkdir -p "$OC_DIR/agents"
@@ -242,12 +295,25 @@ install_opencode() {
         local DEST="$OC_DIR/agents/$agent.md"
         local DESC=""
         local MODE="subagent"
+        local PERMS=""
         DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
         if [ "$agent" = "rn-principal" ]; then
             MODE="primary"
         fi
+        case "$agent" in
+            rn-codebase-analyzer|rn-standards-critic)
+                PERMS=$'permission:\n  edit: deny\n  bash: deny\n  webfetch: deny\n  websearch: deny\n  task: deny\n'
+                ;;
+            rn-radar-researcher)
+                PERMS=$'permission:\n  edit: deny\n  bash: deny\n  webfetch: allow\n  websearch: allow\n  task: deny\n'
+                ;;
+        esac
         {
-            printf -- '---\ndescription: %s\nmode: %s\n---\n\n' "$DESC" "$MODE"
+            printf -- '---\ndescription: %s\nmode: %s\n' "$DESC" "$MODE"
+            if [ -n "$PERMS" ]; then
+                printf '%s' "$PERMS"
+            fi
+            printf -- '---\n\n'
             body_of "$SRC"
         } > "$DEST"
         echo "    Written: $DEST (mode: $MODE)"
@@ -271,6 +337,9 @@ install_opencode() {
     mkdir -p "$OC_DIR/plugins"
     cat > "$OC_DIR/plugins/rn-context.js" << 'PLUGIN_EOF'
 // Injects React Native context reminder when the prompt is RN-related.
+// chat.message is still emitted by the opencode runtime (Plugin.trigger in
+// session/prompt.ts). The public events list omits it; keep this event while
+// that trigger exists.
 // Kill switch: export RN_AGENT_DISABLED=1
 const RN_RE = /react.native|expo|metro|hermes|eas.build|eas.update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist/i
 
