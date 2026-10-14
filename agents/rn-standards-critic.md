@@ -1,7 +1,6 @@
 ---
 name: rn-standards-critic
 description: Reviews a proposed React Native implementation diff or file set against the project's standards and the stack radar, and returns a structured verdict before code is committed. Invoked by /rn-triage after implementation and by /rn-scaffold before scaffold is written.
-model: sonnet
 tools: Read, Grep, Glob
 readonly: true
 invoked_by: [commands/rn-triage.md (post-implementation gate), commands/rn-scaffold.md (pre-write gate)]

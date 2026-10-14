@@ -1,7 +1,6 @@
 ---
 name: rn-radar-researcher
 description: Researches one topic area (framework, navigation, state, storage, animation, styling, testing, build, native modules, or linting) and returns a structured findings report comparing the current radar entry against the current state of the ecosystem. Spawned in parallel by /rn-radar, one agent per topic. Returns a findings report only — never auto-updates the radar.
-model: sonnet
 tools: Read, Grep, Glob, WebFetch, WebSearch
 readonly: true
 invoked_by: [commands/rn-radar.md (parallel, one per topic)]

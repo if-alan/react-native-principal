@@ -154,10 +154,10 @@ flowchart TD
 | Agent | Claude Code | Cursor | opencode |
 |-------|-------------|--------|----------|
 | `rn-principal` | `Read`, `Glob`, `Grep`, `Bash`, `Write`, `Edit`, `Agent`, `AskUserQuestion`, `Skill` | Inherits the tools of the agent that calls it | Primary agent; no extra denies |
-| Analyzer and critic | `Read`, `Grep`, `Glob`, model `sonnet` | Read-only, session model | `edit`, `bash`, web, and `task` denied; caller's model |
-| Researcher | Those reads, plus `WebFetch` and `WebSearch`, model `sonnet` | Read-only, session model | Web search allowed; `edit`, `bash`, and `task` denied; caller's model |
+| Analyzer and critic | `Read`, `Grep`, `Glob` | Read-only | `edit`, `bash`, web, and `task` denied |
+| Researcher | Those reads, plus `WebFetch` and `WebSearch` | Read-only, with web search | Web search allowed; `edit`, `bash`, and `task` denied |
 
-Claude Code installs the agents as symlinks. Cursor symlinks `rn-principal` and writes generated copies of the three workers with the `model` line removed. opencode writes copies with rewritten frontmatter.
+Agents inherit the session model. Claude Code and Cursor install every agent as a symlink. On Claude Code, `CLAUDE_CODE_SUBAGENT_MODEL` overrides that default; see [Subagent model](#subagent-model). opencode writes copies with rewritten frontmatter and uses the caller's model.
 
 ## Reference
 
@@ -166,7 +166,7 @@ Claude Code installs the agents as symlinks. Cursor symlinks `rn-principal` and 
 | Capability | Claude Code | Cursor | opencode |
 |------------|-------------|--------|---------|
 | Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skills/` |
-| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` (`rn-principal` symlink; workers are generated copies) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) |
+| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` (symlinks) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) |
 | Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` |
 | Hook | `UserPromptSubmit` | `sessionStart` | `chat.message` plugin |
 
@@ -179,7 +179,9 @@ git pull
 bash react-native-principal/install-react-native-principal.sh   # add your --target
 ```
 
-`git pull` alone updates only the symlinked files. The hook script, the three Cursor workers, and everything opencode installs except the skills are copies; they change only when the installer runs.
+`git pull` alone updates the symlinked files: skills, commands, and the Claude Code and Cursor agents. The hook script and everything opencode installs except the skills are copies; they change only when the installer runs.
+
+An older Cursor install may have left the three workers as plain files. The next installer run backs those files up as `*.bak-<timestamp>` and replaces them with symlinks.
 
 - Commit or stash local changes before you pull. `/rn-radar` writes `stack-radar.md` inside this repo, and Git stops a pull that would overwrite an uncommitted change.
 - Make changes in this repo, not in the installed copies. Edits to a copy do not survive the next run.
@@ -227,3 +229,17 @@ export RN_AGENT_DISABLED=1
 ```
 
 The hook exits 0 immediately when this is set. No chat interruption.
+
+### Subagent model
+
+Workers use the session model. On Claude Code, set `CLAUDE_CODE_SUBAGENT_MODEL` when `/rn-docs` or `/rn-radar` fans out many agents and you want them on a cheaper model, for example `sonnet`. Put it in the `env` block of `~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  }
+}
+```
+
+Set only that variable. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` applies one model to every subagent, including ones outside this toolkit. Cursor and opencode use the session or caller model.

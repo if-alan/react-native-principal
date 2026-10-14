@@ -77,44 +77,6 @@ ensure_symlink() {
     echo "${pad}Linked $source → $target"
 }
 
-# Cursor worker agents are copies: drop Claude's `model: sonnet` alias so Cursor
-# inherits the session model. Replace an older symlink on re-run.
-write_cursor_worker() {
-    local source="$1"
-    local target="$2"
-    local pad="${3:-}"
-    local tmp
-    local parent
-    parent="$(dirname "$target")"
-    mkdir -p "$parent"
-    tmp="$(mktemp)"
-    awk '
-        NR==1 && $0=="---" { print; infm=1; next }
-        infm==1 && $0=="---" { print; infm=0; next }
-        infm==1 && $0 ~ /^model:/ { next }
-        { print }
-    ' "$source" > "$tmp"
-
-    if [ -f "$target" ] && [ ! -L "$target" ] && cmp -s "$tmp" "$target"; then
-        echo "${pad}Already current, skipping."
-        rm -f "$tmp"
-        return 0
-    fi
-
-    if [ -L "$target" ]; then
-        echo "${pad}Replacing symlink with a generated copy."
-        rm "$target"
-    elif [ -e "$target" ] && { [ ! -f "$target" ] || ! grep -q '^readonly: true$' "$target"; }; then
-        local backup="${target}.bak-${STAMP}"
-        echo "${pad}Backing up existing file → $backup"
-        mv "$target" "$backup"
-    fi
-
-    cp "$tmp" "$target"
-    rm -f "$tmp"
-    echo "${pad}Wrote $target (model line removed)"
-}
-
 # Print a file's content minus its leading YAML frontmatter block.
 body_of() {
     awk 'NR==1 && $0=="---" {infm=1; next}
@@ -216,11 +178,9 @@ install_cursor() {
 
     echo "==> [cursor] Installing agents..."
     mkdir -p "$CURSOR_DIR/agents"
-    echo "    → $CURSOR_DIR/agents/rn-principal.md"
-    ensure_symlink "$SCRIPT_DIR/agents/rn-principal.md" "$CURSOR_DIR/agents/rn-principal.md" "      "
-    for agent in rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
-        write_cursor_worker "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
+        ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [cursor] Installing commands..."

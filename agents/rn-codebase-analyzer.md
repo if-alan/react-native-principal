@@ -1,7 +1,6 @@
 ---
 name: rn-codebase-analyzer
 description: Analyzes one route group or module in a React Native / Expo codebase and returns compact structured YAML covering the module shape, business flows, tech-debt gaps, and inferred memory proposals. Spawned in parallel by /rn-docs, one agent per route group or module; a single agent when /rn-docs --scope is set. Returns YAML only — no prose, no file writes.
-model: sonnet
 tools: Read, Grep, Glob
 readonly: true
 invoked_by: [commands/rn-docs.md (parallel wave, one per route group or module; one agent when --scope)]
