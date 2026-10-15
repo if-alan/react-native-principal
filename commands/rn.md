@@ -22,6 +22,7 @@ Thin router. The Principal React Native Engineer orchestrator lives in `agents/r
 | `docs` or `document` | Follow `commands/rn-docs.md` with the rest of `$ARGUMENTS` |
 | `scaffold` or `new` | Follow `commands/rn-scaffold.md` with the rest of `$ARGUMENTS` |
 | `radar` or `stack` | Follow `commands/rn-radar.md` with the rest of `$ARGUMENTS` |
+| `merge` | Follow `commands/rn-docs.md` with `--merge` plus the rest of `$ARGUMENTS` |
 | *(empty or unrecognized)* | Load `agents/rn-principal.md` and apply its Route table to the full `$ARGUMENTS` (or the user's latest message) |
 
 If the first token is a known subcommand, strip it before passing arguments downstream.

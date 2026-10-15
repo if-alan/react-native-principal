@@ -1,11 +1,135 @@
 ---
 name: react-native-docs
-description: Standards for authoring, discovering, and maintaining React Native project documentation. Covers the discovery-before-authoring protocol, the app three-file doc set, feature-scale FEATURE.md via /rn-docs --scope, lazy memories and tech-debt, ownership markers, and the no-overwrite safety contract. Use when running /rn-docs or when writing project documentation for a React Native repo.
+description: Standards for authoring, discovering, and maintaining React Native project documentation. Covers the external per-project docs repo, the discovery-before-authoring protocol, the app three-file doc set, feature-scale FEATURE.md via /rn-docs --scope, lazy memories and tech-debt, ownership markers, and the no-overwrite safety contract. Use when running /rn-docs or when writing project documentation for a React Native repo.
 ---
 
 # React Native Docs
 
 Guidance for the `/rn-docs` command and for any agent that authors project documentation in a React Native repo.
+
+Agent docs are not stored in the app repo. They live in one git repository per project, under a folder chosen on each machine.
+
+## Docs location
+
+`<docs-root>` is the machine folder. It is not a git repo. Each project gets one docs repo inside it. The docs branch name is the same as the project branch. Each docs branch is its own worktree, so nothing switches branches in a shared checkout.
+
+### Resolve
+
+From the React Native project root, run this skill's `scripts/rn-docs-dir.sh`:
+
+```bash
+react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>"
+```
+
+Stdout is `key=value` lines. Stderr is progress. Do not fetch.
+
+`<docs-root>` comes from `$RN_DOCS_ROOT`, otherwise the first line of `${XDG_CONFIG_HOME:-~/.config}/rn-principal/docs-root`.
+
+| `mode` | Meaning |
+|---|---|
+| `unconfigured` | No folder is configured on this machine |
+| `missing` | The configured folder does not exist |
+| `not-git` | The project is not a git checkout |
+| `detached` | Detached HEAD. Stop. Do not read or write agent docs |
+| `external` | Use the keys below |
+
+When `mode=external`:
+
+| Key | Meaning |
+|---|---|
+| `docs_root` | The machine folder |
+| `project_key` | Directory name of the docs repo under `docs_root`. A linked worktree still uses the main checkout's folder name. A monorepo app appends its path (`repo/apps/mobile`). Override per clone with `git config rn-docs.key <name>` (stored in the app's `.git/config`, not committed) |
+| `docs_repo` | `<docs-root>/<project_key>` |
+| `project_branch` | Current project branch. The docs branch has this exact name |
+| `default_branch` | The project's `origin/HEAD`, with the `origin/` prefix removed |
+| `docs_branch` | Same as `project_branch` |
+| `state` | `no-repo`, `new-branch`, `ready`, `no-worktree`, `missing-default`, `no-default`, `initialized`, `exists`, or `created` |
+| `docs_dir` | Worktree to read or write. Empty when there is nothing on disk yet |
+| `reading_from` | Branch checked out at `docs_dir`. The default branch when `state=new-branch` |
+| `worktree_path` | Where this branch's worktree belongs (`<branch>` with `/` replaced by `--`) |
+
+Layout of one docs repo:
+
+```
+<docs-root>/<project_key>/
+  .bare/                         git directory
+  .git                           file: gitdir: ./.bare
+  development/                   worktree for branch development
+  feature--TJA-2209/             worktree for branch feature/TJA-2209
+```
+
+`{docs_dir}` is the worktree for the branch you are reading or writing:
+
+| Was | Is |
+|---|---|
+| `docs/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md` | `{docs_dir}/<FILE>.md` |
+| `<unit>/docs/FEATURE.md` and `MEMORIES.md` | `{docs_dir}/units/<unit>/FEATURE.md` and `MEMORIES.md` |
+| `docs/flows/<slug>/` | `{docs_dir}/flows/<slug>/` |
+
+`<unit>` is the source directory relative to the project root, for example `src/features/orders`. A `--scope` value that is not an existing directory is a flow slug and uses `flows/<slug>/`.
+
+`documented-at` paths in PRODUCT.md are relative to `{docs_dir}`, for example `units/src/features/orders/FEATURE.md`. `file:line` citations stay relative to the app repo.
+
+### Which script flag
+
+| When | Flag | Effect |
+|---|---|---|
+| Hook, or "where are the docs?" | none | Resolve only. Writes nothing |
+| Before reading | `--read` | Checks out a worktree if that docs branch already exists locally or as `origin/<branch>`. Does not fetch. If this project branch has no docs branch, `state=new-branch` and `docs_dir` is the default branch's worktree. Read that. Do not create the branch |
+| Before writing | `--write` | Creates this docs branch from the default docs branch when it is missing, then checks out its worktree. Does not commit, push, or fetch. If the docs repo does not exist, prints `state=no-repo` and creates nothing |
+| After Abu Faruq agrees to create the repo | `--init` | Creates `.bare/`, the `.git` file, and the default branch. The first commit contains only `.gitattributes` (`MEMORIES.md` and `TECH_DEBT.md` are `merge=union`). Requires git >= 2.42. Idempotent. Then run `--write` when `project_branch` is not `reading_from` |
+| After a docs merge | `--check-ids <docs_dir>` | Lists `M-` and `TD-` ids that occur more than once in one file. Exit 1 when any exist |
+
+If `origin/<branch>` is already present locally, `--read` and `--write` check that out instead of forking a new line from the default branch. They never `git fetch`.
+
+### Folder not configured
+
+On `mode=unconfigured` or `mode=missing`, ask which folder should hold React Native docs on this machine. Do not invent a default. After he answers, run the installer so the config file and the tool's write permission are set together:
+
+```bash
+bash <installer> --docs-root "<absolute-path>" --target <claude|cursor|opencode>
+```
+
+Find the installer from this skill. If the skill directory is a symlink, resolve it (`readlink`; if the target is relative, join it to the symlink's parent). The installer is `../../install-react-native-principal.sh` from the real skill directory. Pass `--target` for the tool you are running in. If you cannot find the installer, print that command and ask Abu Faruq to run it. Then run the script again.
+
+Do not write agent docs into the app repo. The only exception is an explicit `--docs-dir <path>` on this run, which bypasses `<docs-root>` for that run only.
+
+### Creating the docs repo
+
+On `state=no-repo` from `--write`, ask before `--init`. Say that this creates a git repo and one commit, containing only `.gitattributes`, on `<default_branch>`. On yes, run `--init`, then `--write` if the current branch is not the default branch.
+
+On `missing-default`, or if the script says the default docs branch does not exist, ask to run `--init`. Do not create the repo yourself with `git init`.
+
+### Detached HEAD
+
+Stop. Do not read or write agent docs until the project is on a branch.
+
+### After writing
+
+In `{docs_dir}`:
+
+1. Show `git status --short`.
+2. Ask before committing.
+3. On yes, commit there. Message: `docs: <short summary>`. Do not set upstream.
+4. Push only if asked: `git push origin <branch>` with no `-u`. Do not fetch.
+
+### Merge
+
+`/rn-docs --merge <branch>` merges docs branch `<branch>` into the docs branch that matches the current project branch. Both directions are valid: feature into the default branch after the code merge, or the default branch into a feature branch to catch up.
+
+1. The source docs branch must exist. The target worktree must be clean (`git status --porcelain` empty). In the app repo, run `git merge-base --is-ancestor <branch> HEAD`. If the app branch is not an ancestor of HEAD, ask before continuing.
+2. In the target worktree: `git merge --no-ff --no-commit <branch>`.
+3. Conflicts in `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, or any `FEATURE.md`: show each one, propose a resolution, and ask. These files are co-owned.
+4. `MEMORIES.md` and `TECH_DEBT.md` use `merge=union`, so they do not get conflict markers. Run `--check-ids` on `{docs_dir}` anyway. A clean merge can still repeat an id.
+   - Same id, same row: keep one.
+   - Same id, different text: ask.
+   - A source-branch row whose id is already used: give it the next free id in that file. Update matching `TD-` references in the Frozen table of `TECH.md`. Sort the active TECH_DEBT table by priority (`high`, `medium`, `low`), then by id.
+5. Show what changed and ask. On yes, commit `docs: merge <branch>`. On no, `git merge --abort`.
+6. Offer to remove the source worktree (`git worktree remove`) and delete the merged branch (`git branch -d`, never `-D`). Default is to keep both.
+
+Ids are a sequence per branch. Renumber only at merge time. A confirmed memory on one branch is invisible to triage on another branch until the docs branches are merged.
+
+---
 
 ## Core principle: discover before authoring
 
@@ -13,7 +137,7 @@ Before writing any file, scan the project for existing documentation sources. Ne
 
 ### Discovery scan targets
 
-Scan in this order and classify each hit as `ADOPT`, `EXTEND`, or `CONFLICT`:
+Scan in this order and classify each hit as `ADOPT`, `EXTEND`, `CONFLICT`, or `MIGRATE`:
 
 | Path pattern | Notes |
 |---|---|
@@ -21,13 +145,17 @@ Scan in this order and classify each hit as `ADOPT`, `EXTEND`, or `CONFLICT`:
 | `.cursor/rules/**/*.{md,mdc}`, `.claude/rules/**/*.md` | Project rules for specific tools |
 | `.github/copilot-instructions.md` | GitHub Copilot instructions |
 | `.bbflow/config.yaml`, `.bbflow/codebase/**` | bb-flow state if present |
-| `docs/**/*.md`, `README.md` | Human-authored and app agent docs, including `docs/flows/**` |
-| `**/docs/FEATURE.md`, `src/features/**/docs/**` | Unit docs from `/rn-docs --scope` |
+| `{docs_dir}/**/*.md` | Agent docs for this branch, once `docs_dir` exists |
+| `docs/**/*.md`, `README.md` | Team docs inside the app. Input only |
 | `adr/**/*.md`, `decisions/**/*.md` | Decision records (read-only input) |
+| App files whose frontmatter `updated-by` contains `/rn-` | Previous agent docs left inside the app. Classify as `MIGRATE` |
 
 **ADOPT** — the existing doc already covers what is needed; reference it, do not duplicate.
 **EXTEND** — the doc partially covers the area; propose additions only.
 **CONFLICT** — two sources disagree; surface the conflict to the user before writing.
+**MIGRATE** — an agent doc still inside the app. Offer to copy it into `{docs_dir}`. Ask before deleting it from the app repo.
+
+Team docs inside the app stay there. Do not move a human-authored README, ADR, or `docs/` file unless it is a legacy agent file from the table below.
 
 Ownership lives in each file's frontmatter. Do not maintain a separate provenance index.
 
@@ -49,7 +177,7 @@ updated-by: /rn-docs
 - `human-owned` — never overwrite; only append with explicit approval.
 - `co-owned` — agent proposes, human approves each change.
 
-The Stack section inside `docs/TECH.md` is agent-owned even though the file is co-owned. `/rn-radar` regenerates only the block between `<!-- BEGIN STACK` and `<!-- END STACK -->`.
+The Stack section inside `{docs_dir}/TECH.md` is agent-owned even though the file is co-owned. `/rn-radar` regenerates only the block between `<!-- BEGIN STACK` and `<!-- END STACK -->`.
 
 ---
 
@@ -60,7 +188,7 @@ The Stack section inside `docs/TECH.md` is agent-owned even though the file is c
 3. If it exists AND is `human-owned` or `co-owned` → **show a diff and ask** before any change.
 4. If the file has no `ownership` frontmatter → treat as `human-owned`.
 
-Applies to app files and to unit `FEATURE.md` / unit `MEMORIES.md`.
+Applies to the app files in `{docs_dir}` and to unit `FEATURE.md` / unit `MEMORIES.md` there.
 
 ---
 
@@ -70,27 +198,27 @@ Applies to app files and to unit `FEATURE.md` / unit `MEMORIES.md`.
 
 | File | Question it answers | Ownership | Regenerated by |
 |------|--------------------|-----------|----------------|
-| `docs/PRODUCT.md` | What does this app serve, and which journeys matter? | co-owned | `/rn-docs` (full). `--scope` may patch the flow index only. |
-| `docs/STRUCTURE.md` | What shape is this codebase? | co-owned | `/rn-docs` (full only) |
-| `docs/TECH.md` | What is installed, and which rules override the skill? | co-owned (Stack section agent-owned) | `/rn-docs` (full); Stack section by `/rn-radar` |
+| `{docs_dir}/PRODUCT.md` | What does this app serve, and which journeys matter? | co-owned | `/rn-docs` (full). `--scope` may patch the flow index only. |
+| `{docs_dir}/STRUCTURE.md` | What shape is this codebase? | co-owned | `/rn-docs` (full only) |
+| `{docs_dir}/TECH.md` | What is installed, and which rules override the skill? | co-owned (Stack section agent-owned) | `/rn-docs` (full); Stack section by `/rn-radar` |
 
 ### Required unit file (`/rn-docs --scope` only)
 
 | File | Question it answers | Ownership | Regenerated by |
 |------|--------------------|-----------|----------------|
-| `<unit>/docs/FEATURE.md` | What does this unit serve, and which journeys live here? | co-owned | `/rn-docs --scope` |
+| `{docs_dir}/units/<unit>/FEATURE.md` or `{docs_dir}/flows/<slug>/FEATURE.md` | What does this unit serve, and which journeys live here? | co-owned | `/rn-docs --scope` |
 
-`<unit>/docs/` is `{feature-or-capability-dir}/docs/` for an existing directory, or `docs/flows/<slug>/` for a flow slug. See `templates/FEATURE.md`. Full `/rn-docs` (no `--scope`) never auto-creates FEATURE.md files.
+See `templates/FEATURE.md`. Full `/rn-docs` (no `--scope`) never auto-creates FEATURE.md files.
 
-When a unit FEATURE.md covers a journey, the app `PRODUCT.md` flow index uses status `documented-at <path>` and must **not** also contain a `## Flow:` block for that journey.
+When a unit FEATURE.md covers a journey, the app `PRODUCT.md` flow index uses status `documented-at <path>` and must **not** also contain a `## Flow:` block for that journey. `<path>` is relative to `{docs_dir}`.
 
 ### Lazy (create only when there is something to record)
 
 | File | Question it answers | Ownership | Created by |
 |------|--------------------|-----------|------------|
-| `docs/MEMORIES.md` | App-wide intentional choices that triage must remember | agent-owned | `/rn-triage` or `/rn-docs` on first confirmed/inferred entry whose scope is not contained in one unit |
-| `<unit>/docs/MEMORIES.md` | Intentional choices local to that unit | agent-owned | `/rn-docs --scope` or `/rn-triage` Memory Gate when the whole SCOPE_IN sits in that unit |
-| `docs/TECH_DEBT.md` | What gap exists between current and standard? | agent-owned | `/rn-triage` on first DEFERRED item; `/rn-docs` only if brownfield analysis finds gaps. Always the app ledger — never a per-unit file. |
+| `{docs_dir}/MEMORIES.md` | App-wide intentional choices that triage must remember | agent-owned | `/rn-triage` or `/rn-docs` on first confirmed/inferred entry whose scope is not contained in one unit |
+| `{docs_dir}/units/<unit>/MEMORIES.md` or `{docs_dir}/flows/<slug>/MEMORIES.md` | Intentional choices local to that unit | agent-owned | `/rn-docs --scope` or `/rn-triage` Memory Gate when the whole SCOPE_IN sits in that unit |
+| `{docs_dir}/TECH_DEBT.md` | What gap exists between current and standard? | agent-owned | `/rn-triage` on first DEFERRED item; `/rn-docs` only if brownfield analysis finds gaps. Always the app ledger — never a per-unit file. |
 
 See `templates/` for the exact structure of each file. Do not author an empty MEMORIES.md or TECH_DEBT.md.
 
@@ -104,6 +232,7 @@ Run the discovery scan first. Then:
 
 - Files classified `ADOPT` → skip authoring that concern.
 - Files classified `EXTEND` → propose additions.
+- Files classified `MIGRATE` → offer to copy into `{docs_dir}`; ask before deleting the app copy.
 - Required files that are missing → author from template (app files on full run; FEATURE.md on `--scope`).
 - Lazy files → author only when the analyzer YAML has `tech_debt` or confirmed/inferred memories.
 
@@ -111,16 +240,16 @@ Large brownfield repos: group by route group or module, dispatch `rn-codebase-an
 
 ### Legacy filenames
 
-If a repo still has the previous seven-file set, fold them into the three required **app** files (show a diff; do not overwrite without approval). Then ask before deleting the old files. Skip this folding during `--scope`.
+If the app repo still has the previous seven-file set, fold them into the three required **app** files under `{docs_dir}` (show a diff; do not overwrite without approval). Then ask before deleting the old files from the app repo. Skip this folding during `--scope`.
 
-| Legacy file | Fold into |
+| Legacy file in the app repo | Fold into |
 |-------------|-----------|
-| `docs/BUSINESS_FLOWS.md` | `docs/PRODUCT.md` |
-| `docs/ARCHITECTURE.md` | `docs/STRUCTURE.md` |
-| `docs/STANDARDS.md` + `docs/STACK.md` | `docs/TECH.md` (rules vs Stack section) |
+| `docs/BUSINESS_FLOWS.md` | `{docs_dir}/PRODUCT.md` |
+| `docs/ARCHITECTURE.md` | `{docs_dir}/STRUCTURE.md` |
+| `docs/STANDARDS.md` + `docs/STACK.md` | `{docs_dir}/TECH.md` (rules vs Stack section) |
 | `docs/README.md` (agent provenance index) | drop — ownership is frontmatter |
 
-Leave existing `docs/MEMORIES.md` and `docs/TECH_DEBT.md` in place if they have rows. Leave existing unit FEATURE.md / unit MEMORIES.md in place.
+Leave team docs in the app. An old `docs/MEMORIES.md` or `docs/TECH_DEBT.md` in the app, and any old unit FEATURE.md, are `MIGRATE` when their frontmatter `updated-by` contains `/rn-`.
 
 ---
 
@@ -128,13 +257,16 @@ Leave existing `docs/MEMORIES.md` and `docs/TECH_DEBT.md` in place if they have 
 
 - Only propose `inferred` entries. Never write `confirmed` without user approval.
 - One-line per entry; cap at ~200 characters. Longer context belongs in PRODUCT.md, STRUCTURE.md, TECH.md, or the unit FEATURE.md.
-- Locations: `docs/MEMORIES.md` (app) and `<unit>/docs/MEMORIES.md` (feature, shared module, or `docs/flows/<slug>`). Same template.
-- `/rn-triage` always reads the app file, then any unit file whose folder intersects the blast radius.
-- Memory Gate writes to the unit file when the entire SCOPE_IN is contained in one unit that already has FEATURE.md or unit MEMORIES.md (create from template on first write). Otherwise write to the app file.
+- Locations: `{docs_dir}/MEMORIES.md` (app) and `{docs_dir}/units/<unit>/MEMORIES.md` or `{docs_dir}/flows/<slug>/MEMORIES.md`. Same template.
+- Ids (`M-NNN`) are a sequence per file, per branch. `/rn-docs --merge` renumbers a collision. Until that merge, a confirmed memory on another branch is not ground truth here.
+- `/rn-triage` always reads the app file, then unit files that apply to the blast radius:
+  - `units/<p>/MEMORIES.md` applies when `<p>` is an ancestor directory of a file in the blast radius (or is that file's directory).
+  - `flows/<slug>/MEMORIES.md` applies when a blast-radius path matches the `Scope` glob of a row in that file.
+- Memory Gate writes to the unit file when the entire SCOPE_IN sits under one `<p>` that already has `units/<p>/FEATURE.md` or `units/<p>/MEMORIES.md` (or the matching `flows/<slug>/` pair). Otherwise write to the app file.
 - When `/rn-triage` confirms an intent, it appends the `confirmed` entry directly (creating the file from the template if needed). `/rn-docs` may later regenerate the file but must preserve all `confirmed` entries.
 
 ---
 
 ## When this skill applies
 
-Load when running `/rn-docs` or when any command needs to write app `docs/` or a unit `docs/` directory of a React Native project. The discovery scan and no-overwrite contract are non-negotiable even outside of `/rn-docs`.
+Load when running `/rn-docs`, `/rn-triage`, `/rn-scaffold`, or `/rn-radar`, or when any command reads or writes agent docs for a React Native project. Resolve `{docs_dir}` with `scripts/rn-docs-dir.sh` before reading or writing. The discovery scan and no-overwrite contract are non-negotiable even outside of `/rn-docs`.

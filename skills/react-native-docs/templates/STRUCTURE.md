@@ -9,8 +9,8 @@ updated-by: /rn-docs
 > Question: What shape is this codebase?
 > Audience: New contributors, code reviewers, and the agent during triage and scaffold.
 > Update trigger: Any structural change — new module, new navigation segment, change to layer boundaries.
-> Product domain and journeys live in `docs/PRODUCT.md`. Do not duplicate them here.
-> Unit journeys may live in `<feature>/docs/FEATURE.md` or `docs/flows/<slug>/FEATURE.md`. Do not copy those flow blocks here.
+> Product domain and journeys live in `{docs_dir}/PRODUCT.md`. Do not duplicate them here.
+> Unit journeys may live in `{docs_dir}/units/<unit>/FEATURE.md` or `{docs_dir}/flows/<slug>/FEATURE.md`. Do not copy those flow blocks here.
 
 ## Layout style
 

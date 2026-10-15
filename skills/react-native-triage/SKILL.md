@@ -7,7 +7,7 @@ description: Mandatory pre-implementation gate for all React Native code changes
 
 **Load this skill before writing or modifying any React Native code.** Triage is a gate, not an estimate. Output must be confirmed or adjusted before implementation begins.
 
-Read `docs/MEMORIES.md` first (if it exists). After the blast radius is known, also read any `<unit>/docs/MEMORIES.md` whose folder intersects that radius. Memory entries with `status: confirmed` are treated as ground truth.
+Resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (`react-native-docs/SKILL.md`, Docs location) before this skill's steps. Read `{docs_dir}/MEMORIES.md` first (if it exists). After the blast radius is known, also read unit memories that apply. Entries with `status: confirmed` on this docs branch are ground truth. A memory that lives only on another docs branch is not.
 
 ---
 
@@ -34,7 +34,7 @@ Extract a precise scope statement from the ticket, PR description, or prompt.
 
 **SCOPE_IN** — work that directly delivers the stated outcome.
 **SCOPE_OUT** — work that is adjacent or would improve the codebase but is not required by the request.
-**DEFERRED** — work that must eventually happen but is explicitly not part of this change; record in `docs/TECH_DEBT.md`.
+**DEFERRED** — work that must eventually happen but is explicitly not part of this change; record in `{docs_dir}/TECH_DEBT.md`.
 
 If the scope is ambiguous, ask one clarifying question before proceeding. Do not assume scope.
 
@@ -55,7 +55,12 @@ Blast radius:
 
 Anything outside this list is SCOPE_OUT by default. If a consumer is affected but fixing it is out of scope, add it to DEFERRED.
 
-After listing the blast radius, read any `<unit>/docs/MEMORIES.md` whose folder intersects it (`src/features/**/docs/MEMORIES.md`, shared-module `**/docs/MEMORIES.md`, `docs/flows/**/MEMORIES.md`). Those `confirmed` entries are ground truth for Steps 4–6.
+After listing the blast radius, read unit memories under `{docs_dir}`:
+
+- `{docs_dir}/units/<p>/MEMORIES.md` applies when `<p>` is the directory of a blast-radius file, or an ancestor of that directory.
+- `{docs_dir}/flows/<slug>/MEMORIES.md` applies when a blast-radius path matches the `Scope` glob of a row in that file.
+
+Those `confirmed` entries are ground truth for Steps 4–6. Do not search the app repo for `**/docs/MEMORIES.md`.
 
 ---
 
@@ -63,7 +68,7 @@ After listing the blast radius, read any `<unit>/docs/MEMORIES.md` whose folder 
 
 **Scope Ceiling (breadth):** The change set is exactly the blast radius above. No additional files are touched, even if they would benefit from cleanup. Opportunistic improvements go in DEFERRED.
 
-**Quality Floor (depth):** Every line added or modified must meet project overrides in `docs/TECH.md` (if it exists) and the rules in `react-native-standards/SKILL.md`. Specifically:
+**Quality Floor (depth):** Every line added or modified must meet project overrides in `{docs_dir}/TECH.md` (if it exists) and the rules in `react-native-standards/SKILL.md`. Specifically:
 - No frozen or deprecated API (see `references/stack-radar.md` Frozen/Deprecated section)
 - No pattern on the time-bomb list
 - TypeScript strict — no `any` without a comment
@@ -87,7 +92,7 @@ Never introduce new usage of a frozen or deprecated item, even when it is the fa
 
 ## Step 6 — Check memories
 
-Re-read `docs/MEMORIES.md` and every unit `**/docs/MEMORIES.md` whose folder intersects the blast radius. For each finding in the blast radius:
+Re-read `{docs_dir}/MEMORIES.md` and every unit MEMORIES.md selected in Step 3. For each finding in the blast radius:
 
 - If a `confirmed` memory in any of those files covers a deviation from standard → classify that deviation as `INTENTIONAL`, do not flag it or add it to TECH_DEBT.
 - If no memory covers a deviation that looks deliberate → add it to the triage output as `POSSIBLE_INTENTIONAL` and ask the user before flagging it.
@@ -110,7 +115,7 @@ SCOPE_IN:
 SCOPE_OUT (not touched):
   - <file or improvement> — reason: <why it is out of scope>
 
-DEFERRED → docs/TECH_DEBT.md:
+DEFERRED → {docs_dir}/TECH_DEBT.md:
   - <file:line> <issue> — standard: <what should replace it>
 
 Time-bomb findings:
@@ -137,7 +142,7 @@ Option A — Widen scope:
 
 Option B — Contained workaround:
   Implement the minimum fix that does not worsen the frozen usage,
-  and add this DEFERRED entry to docs/TECH_DEBT.md:
+  and add this DEFERRED entry to {docs_dir}/TECH_DEBT.md:
     <file:line> — migrate from <frozen API> to <replacement>
 
 Which do you prefer?
@@ -151,8 +156,10 @@ Wait for the answer. Do not proceed with implementation until the user chooses.
 
 When you tell the agent that a finding is intentional, the agent appends a `confirmed` memory (creating the file from the template if it does not exist):
 
-- Entire SCOPE_IN contained in one unit that already has `FEATURE.md` or unit `MEMORIES.md` → `{unit}/docs/MEMORIES.md`
-- Otherwise → `docs/MEMORIES.md`
+- Entire SCOPE_IN contained in one `<p>` that already has `{docs_dir}/units/<p>/FEATURE.md` or `{docs_dir}/units/<p>/MEMORIES.md` → `{docs_dir}/units/<p>/MEMORIES.md`. Use `{docs_dir}/flows/<slug>/MEMORIES.md` when every SCOPE_IN path matches that file's Scope globs and the flow file already exists.
+- Otherwise → `{docs_dir}/MEMORIES.md`
+
+Run `rn-docs-dir.sh --write` before creating or editing those files. Run `--init` only after Abu Faruq agrees (`react-native-docs/SKILL.md`). Ids are per file, per branch.
 
 ```markdown
 | M-NNN | YYYY-MM-DD | <scope glob> | deliberate-deviation | confirmed | <one-line description> | <file:line> |

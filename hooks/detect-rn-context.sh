@@ -92,12 +92,15 @@ if [ "$SESSION_START" = false ]; then
 fi
 
 # Working directory, then each workspace root from the hook payload.
+RN_ROOT=""
 if package_is_rn "."; then
     IS_RN_PROJECT=true
+    RN_ROOT="$(pwd)"
 elif [ -n "$INPUT" ] && command -v jq &>/dev/null; then
     while IFS= read -r root; do
         if package_is_rn "$root"; then
             IS_RN_PROJECT=true
+            RN_ROOT="$root"
             break
         fi
     done < <(printf '%s' "$INPUT" | jq -r '.workspace_roots[]? // empty' 2>/dev/null || true)
@@ -115,8 +118,74 @@ CONTEXT_LINES+=("SYSTEM NOTE [Principal React Native Engineer]:")
 CONTEXT_LINES+=("1. Act as agent rn-principal (orchestrator). Load skill react-native-standards.")
 CONTEXT_LINES+=("2. Run /rn-triage before implementing any change (or /rn to route).")
 CONTEXT_LINES+=("3. Only implement SCOPE_IN items from the triage report.")
-CONTEXT_LINES+=("4. Read docs/MEMORIES.md first if it exists — confirmed memories are ground truth. Also read any **/docs/MEMORIES.md under a feature, shared module, or docs/flows/ unit you touch.")
-CONTEXT_LINES+=("5. Read docs/TECH.md if it exists — project-rule overrides beat the skill.")
+# Docs live outside the app. Resolve only — this hook must not create worktrees.
+DOCS_LINE_4="4. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read. Do not write agent docs into the app repo."
+DOCS_LINE_5="5. Read {docs_dir}/MEMORIES.md and {docs_dir}/TECH.md from that result."
+if [ -n "$RN_ROOT" ]; then
+    DOCS_SCRIPT=""
+    for candidate in \
+        "$(dirname "$0")/../skills/react-native-docs/scripts/rn-docs-dir.sh" \
+        "$HOME/.claude/skills/react-native-docs/scripts/rn-docs-dir.sh" \
+        "$HOME/.cursor/skills/react-native-docs/scripts/rn-docs-dir.sh" \
+        "$HOME/.agents/skills/react-native-docs/scripts/rn-docs-dir.sh" \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/react-native-docs/scripts/rn-docs-dir.sh" \
+        "$HOME/.config/opencode/skills/react-native-docs/scripts/rn-docs-dir.sh"; do
+        if [ -f "$candidate" ]; then
+            DOCS_SCRIPT="$candidate"
+            break
+        fi
+    done
+    if [ -z "$DOCS_SCRIPT" ]; then
+        DOCS_LINE_4="4. Could not find rn-docs-dir.sh. Do not assume agent docs live in the app repo."
+    else
+        DOCS_OUT="$(bash "$DOCS_SCRIPT" --project "$RN_ROOT" 2>/dev/null || true)"
+        docs_kv() {
+            # A pipe plus head -n 1 can SIGPIPE under pipefail and fail the hook.
+            awk -v key="$1" '
+                index($0, key "=") == 1 {
+                    print substr($0, length(key) + 2)
+                    exit
+                }
+            ' <<EOF
+$DOCS_OUT
+EOF
+        }
+        DOCS_MODE="$(docs_kv mode)"
+        DOCS_DIR="$(docs_kv docs_dir)"
+        DOCS_BRANCH="$(docs_kv docs_branch)"
+        READING_FROM="$(docs_kv reading_from)"
+        DOCS_STATE="$(docs_kv state)"
+        PROJECT_KEY="$(docs_kv project_key)"
+        case "$DOCS_MODE" in
+            unconfigured|missing)
+                DOCS_LINE_4="4. Docs folder is not set; the agent will ask for it before reading or writing docs."
+                DOCS_LINE_5="5. Do not write agent docs into the app repo."
+                ;;
+            not-git)
+                DOCS_LINE_4="4. This project is not a git checkout, so agent docs cannot follow a branch."
+                DOCS_LINE_5="5. Do not write agent docs into the app repo."
+                ;;
+            detached)
+                DOCS_LINE_4="4. The project is in detached HEAD. Do not read or write agent docs until it is on a branch."
+                ;;
+            external)
+                if [ -n "$DOCS_DIR" ] && [ -n "$READING_FROM" ] && [ "$READING_FROM" != "$DOCS_BRANCH" ]; then
+                    DOCS_LINE_4="4. Docs branch ${DOCS_BRANCH} does not exist yet. Read ${DOCS_DIR}/MEMORIES.md (branch ${READING_FROM}) first — confirmed memories there are ground truth until this branch gets its own docs. Also read units/ and flows/ memories in that worktree that apply to files you touch."
+                    DOCS_LINE_5="5. Read ${DOCS_DIR}/TECH.md if it exists — project-rule overrides beat the skill. Do not write agent docs into the app repo."
+                elif [ -n "$DOCS_DIR" ]; then
+                    DOCS_LINE_4="4. Docs branch ${DOCS_BRANCH}. Read ${DOCS_DIR}/MEMORIES.md first if it exists — confirmed memories are ground truth. Also read units/ and flows/ memories in that worktree that apply to files you touch."
+                    DOCS_LINE_5="5. Read ${DOCS_DIR}/TECH.md if it exists — project-rule overrides beat the skill. Do not write agent docs into the app repo."
+                elif [ "$DOCS_STATE" = "no-repo" ]; then
+                    DOCS_LINE_4="4. No docs repo yet for ${PROJECT_KEY}. The agent will ask before creating it."
+                else
+                    DOCS_LINE_4="4. Docs branch ${DOCS_BRANCH} has no checkout to read yet. The agent will ask before creating it. Do not write agent docs into the app repo."
+                fi
+                ;;
+        esac
+    fi
+fi
+CONTEXT_LINES+=("$DOCS_LINE_4")
+CONTEXT_LINES+=("$DOCS_LINE_5")
 
 # ── Stale radar nudge ─────────────────────────────────────────────────────────
 RADAR_FILE=""

@@ -25,16 +25,16 @@ file_list:        {optional list of file paths; if non-null, Step A reads only t
 rn_version:       {from package.json}
 expo_sdk:         {from package.json or app.json}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
-tech_path:        {path to docs/TECH.md if it exists, else null}
+tech_path:        {absolute path to {docs_dir}/TECH.md if it exists, else null}
 memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or null}
 ```
 
-`memories_path` is a list, not a single string. Typical values:
+`memories_path` is a list, not a single string. Paths are absolute paths in the docs worktree. Typical values:
 
 - `null` — neither app nor unit MEMORIES.md exists
-- `[docs/MEMORIES.md]` — app only
-- `[docs/MEMORIES.md, src/features/orders/docs/MEMORIES.md]` — app + unit
-- `[docs/flows/orders/MEMORIES.md]` — unit only (slug scope)
+- `[{docs_dir}/MEMORIES.md]` — app only
+- `[{docs_dir}/MEMORIES.md, {docs_dir}/units/src/features/orders/MEMORIES.md]` — app + unit
+- `[{docs_dir}/flows/orders/MEMORIES.md]` — unit only (slug scope)
 
 ---
 
@@ -98,7 +98,7 @@ For any deviation that looks deliberate (not accidental), propose an `inferred` 
 
 Do NOT propose memories for obvious bugs or accidental drift.
 
-Set each memory's `scope` to a glob under this unit so the caller can write it to the unit MEMORIES.md when `--scope` is set.
+Set each memory's `scope` to a glob under this unit (a path in the app repo, not under `{docs_dir}`) so the caller can write it to the unit MEMORIES.md when `--scope` is set.
 
 ---
 

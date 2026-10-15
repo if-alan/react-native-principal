@@ -5,11 +5,11 @@ description: Principal-level React Native / Expo engineering standards for green
 
 # React Native Standards
 
-**Precedence:** the repo's `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`, `docs/TECH.md` overrides, and reference feature implementations beat this file. Do not impose stack choices from here onto an established repo unless migration is an explicit goal of the ticket.
+**Precedence:** the repo's `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`, `{docs_dir}/TECH.md` overrides, and reference feature implementations beat this file. `{docs_dir}` comes from `react-native-docs/scripts/rn-docs-dir.sh`. Do not impose stack choices from here onto an established repo unless migration is an explicit goal of the ticket.
 
 ## Non-negotiables
 
-- **New Architecture only.** The legacy bridge is removed; flag any code depending on it in `docs/TECH_DEBT.md`.
+- **New Architecture only.** The legacy bridge is removed; flag any code depending on it in `{docs_dir}/TECH_DEBT.md`.
 - **TypeScript strict.** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`. No `any` without a justifying comment; no `!` non-null assertions to silence types.
 - **No frozen or deprecated API** from the radar's Frozen / Deprecated table.
 - **Server state lives in TanStack Query.** Never copy API responses into Zustand/Jotai/Context.

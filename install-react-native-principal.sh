@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, and opencode.
-# Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|all]
+# Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|all] [--docs-root <path>]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # What it installs:
@@ -16,11 +16,21 @@
 set -e
 
 TARGET="all"
+DOCS_ROOT_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --target=*) TARGET="${1#*=}" ;;
         --target)   shift; TARGET="$1" ;;
-        *) echo "Unknown option: $1 (use --target claude|cursor|opencode|all)" >&2; exit 1 ;;
+        --docs-root=*) DOCS_ROOT_ARG="${1#*=}" ;;
+        --docs-root)
+            shift
+            DOCS_ROOT_ARG="${1:-}"
+            if [ -z "$DOCS_ROOT_ARG" ]; then
+                echo "--docs-root needs a path" >&2
+                exit 1
+            fi
+            ;;
+        *) echo "Unknown option: $1 (use --target claude|cursor|opencode|all and optional --docs-root <path>)" >&2; exit 1 ;;
     esac
     shift
 done
@@ -315,7 +325,7 @@ export const RnContextPlugin = async () => {
         if (!text || !RN_RE.test(text)) return
         output.parts.push({
           type: "text",
-          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. Read docs/MEMORIES.md and docs/TECH.md if they exist. Also read any **/docs/MEMORIES.md under a feature, shared module, or docs/flows/ unit you touch.",
+          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/MEMORIES.md and {docs_dir}/TECH.md. Do not write agent docs into the app repo.",
         })
       } catch {
         // never break the chat flow on hook failure
@@ -339,6 +349,195 @@ install_cross_agent_skills() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Docs folder (per machine, chosen by the user — never hard-coded)
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Absolute path. Bash 3.2: no realpath, no readlink -f.
+expand_docs_path() {
+    local p="$1"
+    local part result=""
+    case "$p" in
+        "~") p="$HOME" ;;
+        "~/"*) p="$HOME/${p#~/}" ;;
+    esac
+    case "$p" in
+        /*) ;;
+        *) p="$(pwd)/$p" ;;
+    esac
+    local IFS=/
+    for part in $p; do
+        case "$part" in
+            ""|".") ;;
+            "..")
+                case "$result" in
+                    ""|"/") result="/" ;;
+                    *) result="${result%/*}"; [ -n "$result" ] || result="/" ;;
+                esac
+                ;;
+            *)
+                if [ "$result" = "/" ] || [ -z "$result" ]; then
+                    result="/$part"
+                else
+                    result="$result/$part"
+                fi
+                ;;
+        esac
+    done
+    [ -n "$result" ] || result="/"
+    # Match rn-docs-dir.sh: physical path, including when only the parent exists.
+    if [ -d "$result" ]; then
+        (cd "$result" && pwd -P)
+        return
+    fi
+    local parent base
+    parent="$(dirname "$result")"
+    base="$(basename "$result")"
+    if [ -d "$parent" ]; then
+        printf '%s/%s\n' "$(cd "$parent" && pwd -P)" "$base"
+    else
+        printf '%s\n' "$result"
+    fi
+}
+
+docs_config_file() {
+    printf '%s/rn-principal/docs-root\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+}
+
+# Echo the git toplevel if $1 (or its nearest existing parent) is inside a work tree.
+git_toplevel_of() {
+    local dir="$1"
+    while [ ! -d "$dir" ] && [ "$dir" != "/" ]; do
+        dir="$(dirname "$dir")"
+    done
+    git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true
+}
+
+# Return 0 to keep the path, 1 to skip writing it.
+confirm_docs_path() {
+    local path="$1"
+    local toplevel
+    toplevel="$(git_toplevel_of "$path")"
+    if [ -z "$toplevel" ]; then
+        return 0
+    fi
+    echo "WARNING: $path is inside the git repo $toplevel."
+    echo "Docs commits would belong to that repo, not a separate docs repo."
+    if [ -t 0 ]; then
+        printf 'Use it anyway? [y/N] '
+        local answer=""
+        read -r answer || true
+        case "$answer" in
+            y|Y|yes|YES) return 0 ;;
+            *) echo "Docs folder not changed."; return 1 ;;
+        esac
+    fi
+    echo "Continuing because this install is non-interactive."
+    return 0
+}
+
+apply_docs_permissions() {
+    local path="$1"
+
+    if has_target claude; then
+        local settings="$HOME/.claude/settings.json"
+        mkdir -p "$HOME/.claude"
+        if [ ! -f "$settings" ]; then
+            echo '{}' > "$settings"
+        fi
+        if require_jq_warn "$settings"; then
+            local updated
+            if updated="$(jq --arg path "$path" '
+                .permissions.additionalDirectories =
+                    ((.permissions.additionalDirectories // []) + [$path] | unique)
+            ' "$settings")"; then
+                printf '%s\n' "$updated" > "$settings"
+                echo "    Claude: additionalDirectories includes $path"
+            else
+                echo "Could not update $settings. Add this path to permissions.additionalDirectories:"
+                echo "  $path"
+            fi
+        else
+            echo "Add this path to permissions.additionalDirectories in $settings:"
+            echo "  $path"
+        fi
+    fi
+
+    if has_target cursor; then
+        local sandbox="$HOME/.cursor/sandbox.json"
+        mkdir -p "$HOME/.cursor"
+        if [ ! -f "$sandbox" ]; then
+            printf '%s\n' '{"type":"workspace_readwrite","additionalReadwritePaths":[]}' > "$sandbox"
+        fi
+        if require_jq_warn "$sandbox"; then
+            local updated
+            if updated="$(jq --arg path "$path" '
+                .additionalReadwritePaths = ((.additionalReadwritePaths // []) + [$path] | unique)
+                | if .type == null then .type = "workspace_readwrite" else . end
+            ' "$sandbox")"; then
+                printf '%s\n' "$updated" > "$sandbox"
+                echo "    Cursor: additionalReadwritePaths includes $path"
+                local sandbox_type
+                sandbox_type="$(jq -r '.type // "workspace_readwrite"' "$sandbox")"
+                if [ "$sandbox_type" != "workspace_readwrite" ]; then
+                    echo "    WARNING: sandbox.json type is '$sandbox_type'. additionalReadwritePaths applies when type is workspace_readwrite."
+                fi
+            else
+                echo "Could not update $sandbox. Add this path to additionalReadwritePaths:"
+                echo "  $path"
+            fi
+        else
+            echo "Add this path to additionalReadwritePaths in $sandbox:"
+            echo "  $path"
+        fi
+    fi
+}
+
+configure_docs_root() {
+    local config_file existing="" chosen=""
+    config_file="$(docs_config_file)"
+    if [ -f "$config_file" ]; then
+        existing="$(sed -n '1p' "$config_file" | tr -d '\r')"
+        existing="$(printf '%s' "$existing" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    fi
+
+    if [ -n "$DOCS_ROOT_ARG" ]; then
+        chosen="$DOCS_ROOT_ARG"
+    elif [ -n "$existing" ]; then
+        chosen="$(expand_docs_path "$existing")"
+        echo "==> Docs folder unchanged: $chosen"
+        mkdir -p "$(dirname "$config_file")"
+        if [ "$chosen" != "$existing" ]; then
+            printf '%s\n' "$chosen" > "$config_file"
+        fi
+        mkdir -p "$chosen"
+        apply_docs_permissions "$chosen"
+        return 0
+    elif [ -t 0 ]; then
+        printf 'Folder untuk docs RN? (kosongkan untuk mengatur nanti): '
+        read -r chosen || true
+        if [ -z "$chosen" ]; then
+            echo "Docs folder not set. Re-run with --docs-root <path>, or the agent will ask later."
+            return 0
+        fi
+    else
+        echo "==> Docs folder not set (non-interactive)."
+        echo "    Re-run: bash install-react-native-principal.sh --docs-root <path>"
+        echo "    Or set RN_DOCS_ROOT for one shell. The agent will ask before writing docs."
+        return 0
+    fi
+
+    chosen="$(expand_docs_path "$chosen")"
+    if ! confirm_docs_path "$chosen"; then
+        return 0
+    fi
+    mkdir -p "$(dirname "$config_file")" "$chosen"
+    printf '%s\n' "$chosen" > "$config_file"
+    echo "==> Docs folder: $chosen"
+    echo "    To change it later, re-run with --docs-root <new-path>. Existing docs are not moved."
+    apply_docs_permissions "$chosen"
+}
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Run
 # ──────────────────────────────────────────────────────────────────────────────
 has_target claude   && install_claude
@@ -349,6 +548,9 @@ has_target opencode && install_opencode
 if has_target claude || has_target cursor; then
     install_cross_agent_skills
 fi
+
+echo ""
+configure_docs_root
 
 echo ""
 echo "==> Done! Principal React Native Engineer toolkit installed (target: $TARGET)"

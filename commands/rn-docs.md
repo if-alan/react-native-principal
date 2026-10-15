@@ -1,18 +1,22 @@
 ---
 name: rn-docs
-description: Author or update the project documentation set for a React Native / Expo project. Runs the discovery scan, dispatches rn-codebase-analyzer agents in parallel for brownfield analysis, and writes or updates docs/ files following the no-overwrite contract. Supports --scope for feature-scale FEATURE.md.
+description: Author or update the React Native / Expo documentation set in the external per-project docs repo. Runs the discovery scan, dispatches rn-codebase-analyzer agents in parallel for brownfield analysis, and writes or updates files under the resolved docs worktree. Supports --scope for feature-scale FEATURE.md and --merge to merge a docs branch.
 category: workflow
-usage: /rn-docs [--greenfield | --brownfield] [--docs-dir <path>] [--expand <flow-name>] [--scope <path-or-slug>]
+usage: /rn-docs [--greenfield | --brownfield] [--docs-dir <path>] [--expand <flow-name>] [--scope <path-or-slug>] [--merge <branch>]
 personas: [principal-rn-engineer]
 ---
 
 # /rn-docs
 
-Builds or updates the documentation set for a React Native project. Follows the discovery-before-authoring protocol — never overwrites a file without proposing a diff and getting approval.
+Builds or updates the documentation set for a React Native project. Docs are written outside the app repo. Follows the discovery-before-authoring protocol — never overwrites a file without proposing a diff and getting approval.
 
-Without `--scope`: writes three required app files (`docs/PRODUCT.md`, `docs/STRUCTURE.md`, `docs/TECH.md`). Creates `docs/MEMORIES.md` and `docs/TECH_DEBT.md` only when there is something to record. Never auto-creates unit `FEATURE.md` files.
+Without `--scope`: writes three required app files (`{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`). Creates `MEMORIES.md` and `TECH_DEBT.md` only when there is something to record. Never auto-creates unit `FEATURE.md` files.
 
-With `--scope`: writes `<unit>/docs/FEATURE.md` plus lazy unit `MEMORIES.md`. Does **not** regenerate app `STRUCTURE.md` or `TECH.md`. Patches the `PRODUCT.md` flow index only (status `documented-at <path>`). `TECH_DEBT.md` stays the app ledger.
+With `--scope`: writes `{docs_dir}/units/<unit>/FEATURE.md` or `{docs_dir}/flows/<slug>/FEATURE.md`, plus a lazy unit `MEMORIES.md`. Does **not** regenerate app `STRUCTURE.md` or `TECH.md`. Patches the `PRODUCT.md` flow index only (status `documented-at <path>`). `TECH_DEBT.md` stays the app ledger.
+
+With `--merge <branch>`: merges that docs branch into the current one. No analyzer. Follow [Merge](#merge) below.
+
+Resolve paths with `react-native-docs/SKILL.md` (Docs location). Do not write agent docs into the app repo.
 
 ---
 
@@ -20,19 +24,34 @@ With `--scope`: writes `<unit>/docs/FEATURE.md` plus lazy unit `MEMORIES.md`. Do
 
 `$ARGUMENTS`:
 - `mode = GREENFIELD` IF `--greenfield`, `BROWNFIELD` IF `--brownfield`, ELSE auto-detect (see Step 1)
-- `docs_dir` = value of `--docs-dir` OR `docs/` at project root — relocates **app** docs only
+- `docs_dir_override` = value of `--docs-dir` OR null. When set, this run bypasses `<docs-root>` and uses that path as `{docs_dir}`
 - `expand_flow` = value of `--expand` OR null
 - `scope_arg` = value of `--scope` OR null
 - `scoped = true` IF `scope_arg` is set, ELSE `false`
+- `merge_branch` = value of `--merge` OR null
 
-`--docs-dir` and `--scope` are independent. `--scope` sets the unit docs location; `--docs-dir` does not move unit files.
+`--docs-dir` and `--scope` are independent. `--scope` chooses the unit inside `{docs_dir}`; it does not place files next to source.
+
+If `merge_branch` is set, skip Steps 1–6 and follow [Merge](#merge). `--scope` and `--expand` do not apply.
+
+---
+
+## Step 0 — Resolve `{docs_dir}`
+
+1. Load `react-native-docs/SKILL.md` (Docs location) and follow it.
+2. IF `docs_dir_override` is set: `{docs_dir}` is that path. Skip the script. Continue at Step 1.
+3. Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`.
+4. IF `mode` is `unconfigured` or `missing`: ask for the folder, run the installer as the skill describes, then re-run this step. Do not write docs into the app while waiting.
+5. IF `mode` is `detached` or `not-git`: STOP with the script's reason.
+6. Remember `docs_dir`, `reading_from`, `state`, `project_branch`, `default_branch`, and `project_key`.
+7. IF `state` is `new-branch`: say that this branch has no docs yet and that reads come from `<reading_from>`. The branch is created at the first write (Step 6), not now.
 
 ---
 
 ## Step 1 — Detect project and mode
 
 1. Confirm this is a React Native / Expo project: look for `react-native` in `package.json`. IF not found, STOP: "No React-Native project detected. Run from the project root."
-2. IF `mode` not set: check if `docs/` or `src/` exists with meaningful content. Non-empty `src/` + no docs → `BROWNFIELD`. No `src/` → `GREENFIELD`.
+2. IF `mode` not set: check if `src/` exists with meaningful content, or if `{docs_dir}` already has `PRODUCT.md`. Non-empty `src/` and no app docs → `BROWNFIELD`. No `src/` → `GREENFIELD`.
 3. Read `package.json` for `react-native` and `expo` versions.
 4. Read `app.json` / `app.config.ts` for project name and bundle ID.
 
@@ -40,7 +59,7 @@ With `--scope`: writes `<unit>/docs/FEATURE.md` plus lazy unit `MEMORIES.md`. Do
 
 ## Step 2 — Load skills
 
-1. Load: `react-native-docs/SKILL.md`
+1. `react-native-docs/SKILL.md` is already loaded.
 2. Load: `react-native-standards/SKILL.md`
 3. Read: `react-native-standards/references/stack-radar.md`
 
@@ -67,9 +86,9 @@ IF `scope_arg` is an existing directory (relative to project root or absolute):
 
 Message: `` `--scope {path}` is a top-level layer (or the whole features tree), not a feature. Pass a nested folder (e.g. `src/features/orders`) or a flow slug (e.g. `orders`). ``
 
-3. `unit_docs_dir` = `{unit_path}/docs`
+3. `unit_docs_dir` = `{docs_dir}/units/{unit_path}`
 4. `unit_type` = `feature_module` IF a path segment is `features` AND `basename` is not `features`; ELSE `layer_directory` (shared capability folder).
-5. `file_list` = null (analyzer walks `unit_path`).
+5. `file_list` = null (analyzer walks `unit_path` in the app repo).
 
 ### 3b — Flow slug (not a directory)
 
@@ -77,14 +96,14 @@ IF `scope_arg` is **not** an existing directory:
 
 1. Sanitize to a slug: lowercase, spaces to hyphens. Call it `slug`.
 2. Derive name variants: `pascal` (e.g. `orders` → `Order`, `order-detail` → `OrderDetail`), `hook` = `use` + `pascal`.
-3. Build `file_list` by glob, excluding `node_modules`, `.expo`, `android`, `ios`:
+3. Build `file_list` by glob inside the app repo, excluding `node_modules`, `.expo`, `android`, `ios`:
    - `**/{pascal}*`
    - `**/{hook}*`
    - `**/{slug}*`
    Deduplicate. Keep source files (`.ts`, `.tsx`, `.js`, `.jsx`).
 4. IF `file_list` is empty → STOP: "No files matched slug `{slug}`. Pass an existing directory or a slug that matches screens, hooks, or API files."
 5. IF `file_list` has more than 80 files → STOP: "Slug `{slug}` matched {n} files — too broad for feature scale. Pass a directory instead."
-6. `unit_docs_dir` = `docs/flows/{slug}` (always under project `docs/flows/`, **not** under `--docs-dir`)
+6. `unit_docs_dir` = `{docs_dir}/flows/{slug}`
 7. `unit_path` = `project_root` (constrained by `file_list`)
 8. `unit_type` = `route_group`
 
@@ -93,21 +112,23 @@ IF `scope_arg` is **not** an existing directory:
 - `unit_feature_md` = `{unit_docs_dir}/FEATURE.md`
 - `unit_memories_md` = `{unit_docs_dir}/MEMORIES.md`
 
-IF `{docs_dir}/PRODUCT.md` (app) does not exist: continue, but warn: "App docs are missing (`{docs_dir}/PRODUCT.md`). Writing unit FEATURE.md only. Run `/rn-docs` without `--scope` for the app map." Do **not** silently run a full app `/rn-docs`.
+IF `{docs_dir}/PRODUCT.md` does not exist: continue, but warn: "App docs are missing (`{docs_dir}/PRODUCT.md`). Writing unit FEATURE.md only. Run `/rn-docs` without `--scope` for the app map." Do **not** silently run a full app `/rn-docs`.
 
 ---
 
 ## Step 4 — Discovery scan
 
-Scan for existing documentation (see `react-native-docs/SKILL.md` discovery scan section).
+Scan for existing documentation (see `react-native-docs/SKILL.md` discovery scan section), including `{docs_dir}` when it exists.
 
-IF `scoped = true`, also scan `unit_docs_dir` and existing `**/docs/FEATURE.md`.
+IF `scoped = true`, also scan `unit_docs_dir` and existing `{docs_dir}/**/FEATURE.md`.
 
-For each hit, classify as `ADOPT`, `EXTEND`, or `CONFLICT`.
+For each hit, classify as `ADOPT`, `EXTEND`, `CONFLICT`, or `MIGRATE`.
 
 IF `CONFLICT` found → surface to user. Ask which source takes precedence before continuing.
 
-IF `scoped = false` AND legacy filenames exist (`docs/BUSINESS_FLOWS.md`, `docs/ARCHITECTURE.md`, `docs/STANDARDS.md`, `docs/STACK.md`) → treat them as sources to fold into PRODUCT / STRUCTURE / TECH. Show diffs. Ask before deleting the old files.
+IF `MIGRATE` found → offer to copy those files into `{docs_dir}`. Ask before deleting them from the app repo.
+
+IF `scoped = false` AND legacy filenames exist in the app (`docs/BUSINESS_FLOWS.md`, `docs/ARCHITECTURE.md`, `docs/STANDARDS.md`, `docs/STACK.md`) → treat them as sources to fold into PRODUCT / STRUCTURE / TECH under `{docs_dir}`. Show diffs. Ask before deleting the old files from the app.
 
 Skip legacy folding when `scoped = true`.
 
@@ -116,54 +137,42 @@ Output a brief discovery summary:
 Discovery:
   ADOPT:   [list of files]
   EXTEND:  [list of files]
-  MISSING: [list of required doc files not found]
+  MIGRATE: [list of agent docs still inside the app]
+  MISSING: [list of required doc files not found in {docs_dir}]
   CONFLICT: [list of disagreements — user must resolve]
-  LEGACY:  [old filenames to fold, if any]
 ```
-
-When `scoped = true`, `MISSING` refers to `unit_feature_md`, not the three app files.
 
 ---
 
-## Step 5 — Analyse codebase (brownfield) or gather requirements (greenfield)
+## Step 5 — Brownfield analysis or greenfield interview
 
-### BROWNFIELD — scoped (`scoped = true`)
+### Brownfield
 
-Dispatch **one** `agents/rn-codebase-analyzer.md`. Send:
+Dispatch `agents/rn-codebase-analyzer.md`. One agent per route group or module when `scoped = false`. One agent when `scoped = true`. Pass absolute paths:
 
-- `unit_path`, `unit_type`, `project_root`
-- `file_list` (the list from Step 3, or null)
-- `rn_version`, `expo_sdk`
-- `stack_radar_path`, `tech_path` (`{docs_dir}/TECH.md` if it exists, else null)
-- `memories_path`: a list of existing files among `{docs_dir}/MEMORIES.md` and `unit_memories_md`; or null if neither exists
+- `stack_radar_path`
+- `tech_path` (`{docs_dir}/TECH.md` if it exists, else null)
+- `memories_path`: existing files among `{docs_dir}/MEMORIES.md` and `unit_memories_md`; or null if neither exists
 
-Do not dispatch analyzers for other modules.
+When scoped, also pass that unit's `MEMORIES.md` if it exists. The analyzer reads the app repo. It does not write.
 
-### BROWNFIELD — full project (`scoped = false`)
-
-1. Identify route groups (Expo Router `app/` segments) or top-level feature/layer directories.
-2. Dispatch `agents/rn-codebase-analyzer.md` in parallel — **one agent per group or module**. Send each:
-   - `unit_path`, `unit_type`, `project_root`
-   - `file_list`: null
-   - `rn_version`, `expo_sdk`
-   - `stack_radar_path`, `tech_path`, `memories_path` (list: app `MEMORIES.md` plus that unit's `docs/MEMORIES.md` if it exists)
-3. Collect all YAML results.
-
-### GREENFIELD — scoped
-
-Ask: "Describe this unit's domain, primary users, and the journeys it owns (3–5 sentences is enough). Do not describe the rest of the app."
-
-Use the answer to populate `FEATURE.md` only.
-
-### GREENFIELD — full project
+### Greenfield
 
 Ask: "Describe the app's domain, primary users, and the main user journeys (3–5 sentences is enough)."
 
-Use the answer to populate the required app templates. `docs/PRODUCT.md` is authored from requirements; it becomes the acceptance-criteria source. Do not create FEATURE.md files.
+Use the answer to populate the required app templates when not scoped, or `FEATURE.md` when scoped. Do not create FEATURE.md files on a full run.
 
 ---
 
-## Step 6 — Merge and author docs
+## Step 6 — Prepare the write, then author
+
+Before the first write, when `docs_dir_override` is null:
+
+1. Run the script with `--write`.
+2. IF `state=no-repo`: ask, then `--init` as the skill describes, then `--write` again.
+3. `{docs_dir}` is the `docs_dir` from `--write` (`reading_from` must equal `project_branch`). Rebase `unit_docs_dir` onto this path if Step 3 ran against the default branch's worktree.
+
+When `docs_dir_override` is set, create that directory if needed. Do not run `--init`.
 
 ### 6a — Scoped mode (`scoped = true`)
 
@@ -183,7 +192,7 @@ IF `expand_flow` is set → write a full block for that flow inside FEATURE.md e
 Apply the no-overwrite contract (FEATURE.md is co-owned).
 
 **PRODUCT.md** — IF `{docs_dir}/PRODUCT.md` exists: propose an index-only patch (show diff; ask — co-owned):
-  - For each flow in the unit YAML: set Status to `documented-at {unit_feature_md}` (add a row if the flow is missing).
+  - For each flow in the unit YAML: set Status to `documented-at {path}` where `{path}` is `unit_feature_md` relative to `{docs_dir}` (add a row if the flow is missing).
   - Do **not** add or update `## Flow:` blocks in PRODUCT.md.
   - Do **not** rewrite domain overview, navigation mermaid, or open questions.
 
@@ -208,7 +217,7 @@ For each **required** app file (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`):
   - Per-flow blocks for primary flows (target ≤15 blocks; ask which to expand beyond that)
   - Consolidated open questions
 
-Before writing a flow block: scan `**/docs/FEATURE.md` (feature folders, shared modules, `docs/flows/`). IF a FEATURE.md already covers that flow → set index status to `documented-at <path>` and **do not** write a PRODUCT flow block for it.
+Before writing a flow block: scan `{docs_dir}/**/FEATURE.md`. IF a FEATURE.md already covers that flow → set index status to `documented-at <path>` (`<path>` relative to `{docs_dir}`) and **do not** write a PRODUCT flow block for it.
 
 IF `expand_flow` is set:
   - IF that flow is `documented-at <path>` → STOP and tell the user to run `/rn-docs --scope` on that unit instead of expanding into PRODUCT.md.
@@ -220,7 +229,7 @@ Never auto-create FEATURE.md files in full-project mode.
 
 **TECH.md** — write project-rule **overrides only** (not a copy of `react-native-standards`). If none, keep `None — skill defaults apply.` Populate the Stack section from `package.json` versions + stack-radar diff. Mark each dependency's radar status. (The Stack section is also regenerated by `/rn-radar`.)
 
-**TECH_DEBT.md** — IF analyzer YAML has any `tech_debt` items: create from template if missing, then merge. Assign IDs (`TD-0001`, …). Sort by priority descending. IF no items → do not create the file.
+**TECH_DEBT.md** — IF analyzer YAML has any `tech_debt` items: create from template if missing, then merge. Assign IDs (`TD-0001`, …) per this file on this branch. Sort by priority descending. IF no items → do not create the file.
 
 **MEMORIES.md (app)** — collect `inferred_memories` from all analyzer YAML. Propose each one:
   ```
@@ -238,13 +247,14 @@ Never auto-create FEATURE.md files in full-project mode.
 
 ---
 
-## Step 7 — Summary
+## Step 7 — Summary and commit
 
 Print:
 ```
 /rn-docs complete
 
 Mode: {full | scoped (--scope {scope_arg} → {unit_docs_dir})}
+Docs: {docs_dir}  (branch {project_branch})
 
 Files written:
   {list of created/updated files with change type: created | updated | skipped}
@@ -257,9 +267,21 @@ Next steps:
   - Review written files and adjust anything machine-generated that does not match your intent.
   - Confirm or reject proposed memories above.
   - {IF scoped: Run /rn-docs without --scope if the app map is still missing.}
-  - {IF full: Run /rn-docs --scope <feature> to document a unit next to its code.}
-  - Run /rn-radar to refresh the Stack section in docs/TECH.md.
+  - {IF full: Run /rn-docs --scope <feature> to document a unit.}
+  - Run /rn-radar to refresh the Stack section in TECH.md.
 ```
+
+Then follow **After writing** in `react-native-docs/SKILL.md`: show `git status` in `{docs_dir}` and ask before committing. Skip the commit offer when `docs_dir_override` points inside the app repo; those files belong to the app's own commits.
+
+---
+
+## Merge
+
+`merge_branch` is the docs branch to merge into the current project branch's docs.
+
+1. Run the script with `--read`, then `--write`, so the target worktree exists. Handle `unconfigured`, `missing`, `detached`, and `no-repo` as in Step 0 and the skill. Do not `--init` during a merge unless he agrees the repo should exist first.
+2. Follow **Merge** in `react-native-docs/SKILL.md` for `<branch> = merge_branch`.
+3. Do not dispatch analyzers. Do not regenerate PRODUCT, STRUCTURE, or TECH except to renumber `TD-` references after `--check-ids`.
 
 ---
 
@@ -269,9 +291,10 @@ Next steps:
 |------|-------------|
 | `--greenfield` | Skip brownfield analysis; gather requirements interactively |
 | `--brownfield` | Force brownfield mode even for a fresh checkout |
-| `--docs-dir <path>` | Write **app** docs to a custom path instead of `docs/` |
+| `--docs-dir <path>` | Bypass `<docs-root>` for this run and use this directory as `{docs_dir}` |
 | `--expand <flow>` | Write a full block for a flow currently listed as `indexed-only` (FEATURE.md when scoped; PRODUCT.md otherwise, unless `documented-at`) |
-| `--scope <path-or-slug>` | Feature-scale docs. Existing dir → `<dir>/docs/FEATURE.md`. Slug → `docs/flows/<slug>/FEATURE.md`. Refuses bare top-level layers. |
+| `--scope <path-or-slug>` | Feature-scale docs. Existing dir → `{docs_dir}/units/<dir>/FEATURE.md`. Slug → `{docs_dir}/flows/<slug>/FEATURE.md`. Refuses bare top-level layers |
+| `--merge <branch>` | Merge that docs branch into the current one |
 
 ---
 
@@ -281,6 +304,8 @@ Next steps:
 - Never mark an inferred memory as `confirmed` without user approval.
 - Never fabricate business rules, file paths, or citations. If uncertain, use `[inferred]` or add to open questions.
 - Never author an empty `MEMORIES.md` or `TECH_DEBT.md`.
+- Never write agent docs into the app repo unless `--docs-dir` explicitly points there.
+- Never `git fetch`, `git push`, or `git switch` in the docs repo unless the skill's commit step says so. Push only when asked, and never with `-u`.
 - Dispatch analyzers in parallel when `scoped = false`; do not process modules serially.
 - Never regenerate app `STRUCTURE.md` or `TECH.md` in scoped mode.
 - Never auto-write all FEATURE.md files during a full `/rn-docs`.

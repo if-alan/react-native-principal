@@ -41,15 +41,15 @@ flowchart TD
 ### Starting a new app
 
 1. Create the app with the Expo starter (`npx create-expo-app@latest my-app`), then open that folder. `/rn-docs` stops when `package.json` does not list `react-native`.
-2. Run `/rn-docs --greenfield` and answer in 3 to 5 sentences: domain, primary users, and the main journeys. That writes `docs/PRODUCT.md` (acceptance criteria), `docs/STRUCTURE.md` (target layout), and `docs/TECH.md`.
+2. Run `/rn-docs --greenfield` and answer in 3 to 5 sentences: domain, primary users, and the main journeys. That writes `PRODUCT.md`, `STRUCTURE.md`, and `TECH.md` in the external docs repo (see [Where the docs go](#where-the-docs-go)).
 3. Run `/rn-scaffold feature auth`, then `/rn-scaffold screen Login --feature auth` and `/rn-scaffold hook useLogin --feature auth`. The default layout is feature-first. For a small app, pass `--arch layer-first`.
 4. Fill the TODOs with `/rn-triage "..."`. On a new app, triage is shorter because there is no existing code to map.
 
 ### Working on an app that already has code
 
 1. Open the project root: the folder whose `package.json` lists `react-native`.
-2. Run `/rn-docs --brownfield`. The agent scans docs and AI rules already in the repo and labels each ADOPT, EXTEND, or CONFLICT. You decide any conflict. Analyzers then run in parallel, one per module, and the three app docs are written. Files a person or another tool already wrote are shown as a diff first.
-3. Confirm or reject each proposed memory. Then check `docs/TECH_DEBT.md` and the Stack section of `docs/TECH.md` for frozen or deprecated dependencies.
+2. Run `/rn-docs --brownfield`. The agent scans docs and AI rules already in the repo and labels each ADOPT, EXTEND, CONFLICT, or MIGRATE. You decide any conflict. Analyzers then run in parallel, one per module, and the three app docs are written outside the app repo. Files a person or another tool already wrote are shown as a diff first.
+3. Confirm or reject each proposed memory. Then check `TECH_DEBT.md` and the Stack section of `TECH.md` in the docs worktree for frozen or deprecated dependencies.
 4. Optional: `/rn-docs --scope src/features/orders`, or `/rn-docs --scope orders` when the code is layer-first.
 5. For the first ticket, run `/rn-triage "<ticket>"`.
 
@@ -75,7 +75,7 @@ Code already written: `/rn-triage --post-impl`. New files: `/rn-scaffold`.
 3. Maps the blast radius (files touched + consumers)
 4. Applies **Scope Ceiling** (do not widen beyond blast radius) and **Quality Floor** (every new line meets current standard)
 5. Runs the **time-bomb guard** — refuses any frozen/deprecated API even when it is the fastest path
-6. Checks `docs/MEMORIES.md` and any intersecting unit `**/docs/MEMORIES.md` to skip known intentional deviations
+6. Checks `MEMORIES.md` in the docs worktree for this branch, then unit memories that apply to the blast radius, to skip known intentional deviations
 7. After implementation, invokes `rn-standards-critic` for a final verdict
 8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write)
 
@@ -127,7 +127,7 @@ flowchart TD
 |---------|--------------|-----------|-----------------|
 | `/rn` | Routes to one workflow | None | `rn-principal` rules |
 | `/rn-triage` | Gate before code, then memories and tech debt. The loop is in section 3 | `rn-standards-critic` | `react-native-standards`, `react-native-triage` |
-| `/rn-docs` | Writes the app docs, or `FEATURE.md` with `--scope` | `rn-codebase-analyzer` | `react-native-docs`, `react-native-standards` |
+| `/rn-docs` | Writes the app docs outside the app repo, `FEATURE.md` with `--scope`, or merges a docs branch with `--merge` | `rn-codebase-analyzer` | `react-native-docs`, `react-native-standards` |
 | `/rn-scaffold` | Creates a feature, screen, hook, component, store slice, or API client | `rn-standards-critic` | `react-native-standards`, `react-native-triage` (steps 1–4) |
 | `/rn-radar` | Refreshes the stack radar and asks about each proposed change | `rn-radar-researcher` | None. Reads `stack-radar.md` |
 
@@ -137,13 +137,13 @@ flowchart TD
 |-------|----------|-----------|
 | `react-native-standards` | Architecture, stack defaults, clean code, state, performance, testing | `rn-principal` (preloaded), `/rn-triage`, `/rn-docs`, `/rn-scaffold` |
 | `react-native-triage` | Seven-step gate, plus a stop when quality cannot be met inside the scope | `rn-principal` (preloaded), `/rn-triage`, `/rn-scaffold` (steps 1–4) |
-| `react-native-docs` | Discovery scan (ADOPT / EXTEND / CONFLICT), ownership labels, no overwrite without approval | `/rn-docs` |
+| `react-native-docs` | Where docs live, discovery scan (ADOPT / EXTEND / CONFLICT / MIGRATE), ownership labels, no overwrite without approval | `/rn-docs`, and any command that reads or writes agent docs |
 
 `react-native-standards` has five reference files, including `stack-radar.md`. `react-native-docs` has six templates. Every workflow reads `stack-radar.md`. Only `/rn-radar` writes it, and only after you approve each change. `rn-principal` preloads `react-native-standards` and `react-native-triage`.
 
 ### Hook
 
-`detect-rn-context` adds a five-point reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `MEMORIES.md` and `TECH.md`. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
+`detect-rn-context` adds a reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `MEMORIES.md` and `TECH.md` from the external docs worktree. If the docs folder is not set on this machine, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
 
 - **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder's `package.json` lists `react-native`.
 - **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is a React Native project. A chat opened outside a React Native workspace gets no reminder.
@@ -186,41 +186,132 @@ An older Cursor install may have left the three workers as plain files. The next
 - Commit or stash local changes before you pull. `/rn-radar` writes `stack-radar.md` inside this repo, and Git stops a pull that would overwrite an uncommitted change.
 - Make changes in this repo, not in the installed copies. Edits to a copy do not survive the next run.
 - If an update renames or removes an agent, command, or skill, the installer does not remove the old one. Delete it from the folders in [Target support](#target-support).
-- The docs in your apps stay as they are. If the update changed `skills/react-native-docs/`, run `/rn-docs --brownfield` in the app. It regenerates files marked `agent-owned` and shows a diff before it changes any other file.
+- Re-running the installer keeps the docs folder already configured on this machine and prints it. Pass `--docs-root <path>` to point at a different folder. That does not move docs that are already written.
+- Agent docs are not in the app repo. If the update changed `skills/react-native-docs/`, run `/rn-docs --brownfield` in the app. It regenerates files marked `agent-owned` in the docs worktree and shows a diff before it changes any other file.
 - A submodule checkout that is not on a branch cannot `git pull`. Run `git submodule update --remote <path>` from the parent repo, then the installer.
 
 This updates the toolkit itself. To refresh the library versions it recommends, run `/rn-radar` (section 4).
 
-### Project docs it creates
+### Where the docs go
 
-Running `/rn-docs` (no `--scope`) in a React Native project produces three required `docs/` files. Two more are created only when there is something to record. Full `/rn-docs` never auto-creates unit FEATURE.md files.
+Agent docs are not committed to the app. Each machine has its own docs folder, chosen at install time. Nothing in this toolkit hard-codes that path.
+
+| How | What it does |
+|-----|----------------|
+| Installer prompt | At the end of an interactive install, `Folder untuk docs RN?` Leave it empty to decide later. |
+| `--docs-root <path>` | Set or change the folder without a prompt. `~` and relative paths are stored as absolute paths. |
+| `RN_DOCS_ROOT` | Overrides the saved folder for one shell. |
+| Saved config | `${XDG_CONFIG_HOME:-~/.config}/rn-principal/docs-root`, one path, this machine only. |
+
+A second install keeps the saved folder and prints it. Changing it does not move docs already written. An old path stays in the tool's write allowlist until you remove it.
+
+If the folder sits inside some other git repo, the installer warns you, because a commit there would belong to that repo. An interactive install asks you to confirm.
+
+The agent will not invent a folder. If none is set, it asks, then runs this installer with `--docs-root` after you agree.
+
+Pick a directory that is not inside an app repo and not inside an iCloud-synced folder such as Desktop or Documents. Git and iCloud fight over the same files.
+
+#### One repo per project, one worktree per branch
+
+`<docs-root>` itself is not a git repository. The first time `/rn-docs` or `/rn-triage` needs to write for a project, it asks, then creates one docs repo for that project. The branch name matches the project branch. Each branch is checked out in its own worktree, so the agent never switches branches in one directory.
+
+```
+<docs-root>/
+  transjakartamobile/
+    .bare/                    git directory
+    .git                      file: gitdir: ./.bare
+    development/              worktree for branch development
+      PRODUCT.md  STRUCTURE.md  TECH.md
+      MEMORIES.md  TECH_DEBT.md
+      units/src/features/orders/FEATURE.md
+      flows/orders/FEATURE.md
+    feature--TJA-2209/        worktree for branch feature/TJA-2209
+```
+
+The project key is the main checkout's folder name (`transjakartamobile`), even when you are in a linked worktree. A monorepo app adds its path (`my-mono/apps/mobile`). Override it per clone, without committing anything to the app:
+
+```bash
+git config rn-docs.key my-name
+```
+
+The default docs branch follows the app's `origin/HEAD` (for example `development`). Until a feature branch has its own docs branch, reads use that default checkout. The first write creates the feature branch from it. A memory confirmed on one branch is not visible on another until you merge the docs.
+
+`/rn-docs --merge feature/TJA-2209`, run from `development` after the code is merged, merges the docs branch. Conflicts in PRODUCT, STRUCTURE, TECH, and FEATURE are shown for you to accept. MEMORIES and TECH_DEBT use `merge=union`. Afterward the agent renames duplicate `M-` and `TD-` ids. It asks before the merge commit, and it offers to delete the merged docs branch. The default is to keep it.
+
+The agent asks before every docs commit. It pushes only when you ask, with `git push origin <branch>` and no `-u`. It does not fetch.
+
+#### Files
+
+A full `/rn-docs` writes three files. Two more appear only when there is something to record. It never creates a unit FEATURE.md by itself.
 
 | File | Contents | When |
 |------|----------|------|
-| `docs/PRODUCT.md` | Domain, flow index, per-flow blocks, open questions | Always (full run). `--scope` may patch the flow index only. |
-| `docs/STRUCTURE.md` | Module map, layer boundaries, navigation topology, state ownership | Always (full run). Not written in `--scope` mode. |
-| `docs/TECH.md` | Project-rule overrides + stack inventory (Stack section regenerated by `/rn-radar`) | Always (full run). Not written in `--scope` mode. |
-| `docs/MEMORIES.md` | Confirmed intentional choices; `/rn-triage` reads this before every session | Lazy — first confirmed/inferred entry whose scope is not one unit |
-| `docs/TECH_DEBT.md` | Gap ledger fed by `/rn-triage` DEFERRED items | Lazy — first DEFERRED item or gap found in existing code. Always the app ledger. |
+| `PRODUCT.md` | Domain, flow index, per-flow blocks, open questions | Always (full run). `--scope` may patch the flow index only. |
+| `STRUCTURE.md` | Module map, layer boundaries, navigation topology, state ownership | Always (full run). Not written in `--scope` mode. |
+| `TECH.md` | Project-rule overrides + stack inventory (Stack section regenerated by `/rn-radar`) | Always (full run). Not written in `--scope` mode. |
+| `MEMORIES.md` | Confirmed intentional choices on this branch | Lazy — first confirmed/inferred entry whose scope is not one unit |
+| `TECH_DEBT.md` | Gap ledger for this branch | Lazy — first DEFERRED item or gap found in existing code. One ledger per branch, never per unit. |
 
-### Feature-scale docs (`/rn-docs --scope`)
+#### Feature-scale docs (`/rn-docs --scope`)
 
-`--scope` writes a slim unit set next to the code (or under `docs/flows/` for a layer-first slug). App `STRUCTURE.md` / `TECH.md` are left alone. Journeys already covered by FEATURE.md are indexed in `PRODUCT.md` as `documented-at <path>` — they are not duplicated as flow blocks.
+`--scope` writes under the same worktree. It does not put a `docs/` folder next to the source. App `STRUCTURE.md` and `TECH.md` are left alone. A journey covered by FEATURE.md is indexed in PRODUCT.md as `documented-at <path>`, with `<path>` relative to the worktree.
 
 | Invocation | Writes |
 |------------|--------|
-| `/rn-docs --scope src/features/orders` | `src/features/orders/docs/FEATURE.md` (+ lazy `MEMORIES.md`) |
-| `/rn-docs --scope src/shared/lib/fcm` | `src/shared/lib/fcm/docs/FEATURE.md` (+ lazy `MEMORIES.md`) |
-| `/rn-docs --scope orders` | `docs/flows/orders/FEATURE.md` (+ lazy `MEMORIES.md`) |
+| `/rn-docs --scope src/features/orders` | `units/src/features/orders/FEATURE.md` (+ lazy `MEMORIES.md`) |
+| `/rn-docs --scope src/shared/lib/fcm` | `units/src/shared/lib/fcm/FEATURE.md` (+ lazy `MEMORIES.md`) |
+| `/rn-docs --scope orders` | `flows/orders/FEATURE.md` (+ lazy `MEMORIES.md`) |
 
 Bare top-level layers (`src/screens`, `src/hooks`, `src/lib`, …) are refused — pass a nested folder or a flow slug.
 
-| File | Contents | When |
-|------|----------|------|
-| `<unit>/docs/FEATURE.md` | Unit domain, flow index, per-flow blocks, shape, open questions | `--scope` |
-| `<unit>/docs/MEMORIES.md` | Intentional choices local to that unit | Lazy — first confirmed/inferred entry for that unit |
+`/rn-triage` reads the app `MEMORIES.md` for this branch, then `units/<p>/MEMORIES.md` when `<p>` contains a file in the blast radius, and `flows/<slug>/MEMORIES.md` when a row's Scope glob matches. `/rn-scaffold` does not create an empty FEATURE.md.
 
-`/rn-triage` always reads app `docs/MEMORIES.md`, then any unit MEMORIES.md whose folder intersects the blast radius. `/rn-scaffold` does not create an empty FEATURE.md.
+Pass `--docs-dir <path>` only when you explicitly want this run to write somewhere else, including inside the app. That bypasses `<docs-root>` for that run.
+
+#### Remote, a new machine, and cleanup
+
+Each docs repo has its own private remote. Create the remote empty (no generated README). After the first `/rn-docs` on the default branch:
+
+```bash
+git -C <docs-root>/<project>/<default-branch> remote add origin <private-url>
+git -C <docs-root>/<project>/<default-branch> push origin <default-branch>
+```
+
+On another machine, clone that repo as a bare repo and add the worktree you need. A normal `git clone` will not recreate this layout.
+
+```bash
+mkdir -p <docs-root>/<project>
+git clone --bare <private-url> <docs-root>/<project>/.bare
+printf 'gitdir: ./.bare\n' > <docs-root>/<project>/.git
+git --git-dir=<docs-root>/<project>/.bare worktree add <docs-root>/<project>/<default-branch> <default-branch>
+```
+
+Then run the installer on that machine and give it the same `<docs-root>` role (the path can differ). Point `--docs-root` at the parent folder, not at the project repo.
+
+Remove a worktree you no longer need from anywhere inside the docs repo:
+
+```bash
+git worktree remove <docs-root>/<project>/feature--TJA-2209
+git worktree prune
+```
+
+`/rn-docs --merge` offers this for a branch you just merged. It uses `git branch -d`, so a branch that is not merged is kept.
+
+#### Permissions
+
+Writes land outside the app workspace, so the tools ask unless the installer has registered the folder.
+
+| Tool | What the installer adds |
+|------|-------------------------|
+| Claude Code | `permissions.additionalDirectories` in `~/.claude/settings.json` |
+| Cursor | `additionalReadwritePaths` in `~/.cursor/sandbox.json` (`type` must be `workspace_readwrite`, which is the default) |
+| opencode | No directory entry. The plugin tells the agent to run `rn-docs-dir.sh`. |
+
+Cursor still asks before each file the agent edits outside the open workspace (External-File Protection). `git worktree add` and `git commit` in `<docs-root>` may also need approval if the sandbox refuses them. Approve those when they appear. There is no folder-wide "always allow" for that file protection.
+
+#### Turn the external docs off
+
+Delete `${XDG_CONFIG_HOME:-~/.config}/rn-principal/docs-root` and unset `RN_DOCS_ROOT`. The agent then asks for a folder before it reads or writes docs, and it does not fall back to the app's `docs/` directory.
 
 ### Disable the hook
 

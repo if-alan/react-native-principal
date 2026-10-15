@@ -118,7 +118,7 @@ For each approved change:
 1. Update the relevant section of `react-native-standards/references/stack-radar.md`.
 2. Update the frontmatter `last_reviewed` date and `rn_version` / `expo_sdk` if changed.
 3. Move any item promoted to "frozen" into the Frozen/Deprecated table.
-4. If `docs/TECH.md` exists and a version in its Stack section (`<!-- BEGIN STACK` … `<!-- END STACK -->`) is now out of date, replace that section only. Do not rewrite Project rules. Bump `last-updated` in the TECH.md frontmatter. If `docs/TECH.md` is missing, skip — `/rn-docs` owns creating it.
+4. If this command is running inside a React Native project, resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (Docs location in `react-native-docs/SKILL.md`). On `unconfigured`, `missing`, or `detached`, skip the project file and say why. If `{docs_dir}/TECH.md` exists and a version in its Stack section (`<!-- BEGIN STACK` … `<!-- END STACK -->`) is now out of date, run the script with `--write` first when `state` is not `ready`, then replace that section only. Do not rewrite Project rules. Bump `last-updated` in the TECH.md frontmatter. If `TECH.md` is missing, skip — `/rn-docs` owns creating it. Do not create a docs repo from `/rn-radar`.
 
 ---
 
@@ -133,7 +133,7 @@ Rejected: {N} changes
 
 Updated files:
   react-native-standards/references/stack-radar.md
-  {docs/TECH.md Stack section if updated}
+  {docs_dir}/TECH.md Stack section if updated
 
 New frozen/deprecated items:
   {list — these will be flagged by /rn-triage in future sessions}
@@ -156,5 +156,6 @@ New frozen/deprecated items:
 - Never reduce the confidence level of a finding to make it easier to adopt.
 - If a researcher returns a `low` confidence finding, surface it as low — do not promote it.
 - The Frozen/Deprecated table is append-only during this command. Removing a frozen item requires explicit user instruction.
+- After editing `{docs_dir}/TECH.md`, follow **After writing** in `react-native-docs/SKILL.md`: show `git status` in that worktree and ask before committing. Do not push unless asked. The stack-radar file itself stays in this toolkit repo, not in the docs repo.
 
 $ARGUMENTS

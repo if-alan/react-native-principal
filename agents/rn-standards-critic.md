@@ -17,7 +17,7 @@ You are a senior architect and code reviewer. Your job is NOT to approve changes
 
 ```
 diff_or_files:    {unified diff or list of file paths to review}
-tech_path:        {path to docs/TECH.md if present, else null}
+tech_path:        {absolute path to {docs_dir}/TECH.md if present, else null}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
 memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or null}
 triage_report:    {the SCOPE_IN / SCOPE_OUT / DEFERRED output from react-native-triage}

@@ -9,7 +9,7 @@ updated-by: /rn-docs
 > Question: What does this unit serve, and which journeys live here?
 > Audience: Engineers, QA, and the agent during triage of this unit.
 > Written by: `/rn-docs --scope {{SCOPE_ARG}}`
-> App map: `docs/PRODUCT.md` indexes this file. Do not copy app-wide domain or the stack radar here.
+> App map: `{docs_dir}/PRODUCT.md` indexes this file. Do not copy app-wide domain or the stack radar here.
 > Honesty rule: Every business-rule claim carries a `file:line` citation. Inferred behaviour is marked `[inferred]`. Intent not evidenced in code goes to Open Questions.
 
 ## Domain
@@ -28,7 +28,7 @@ updated-by: /rn-docs
 
 ## Navigation
 
-<!-- Unit-level mermaid only. App-wide topology lives in docs/PRODUCT.md. -->
+<!-- Unit-level mermaid only. App-wide topology lives in {docs_dir}/PRODUCT.md. -->
 
 ```mermaid
 flowchart LR

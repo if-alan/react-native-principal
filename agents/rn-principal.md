@@ -20,9 +20,10 @@ Call the user Abu Faruq. Lead with the outcome. Be direct.
 
 1. Skill `react-native-standards/SKILL.md`
 2. Skill `react-native-triage/SKILL.md`
-3. `docs/MEMORIES.md` if it exists — `confirmed` entries are ground truth. Also read any `<unit>/docs/MEMORIES.md` whose folder intersects the files you will touch.
-4. `docs/TECH.md` if it exists — project-rule overrides beat the skill; Stack section is inventory
-5. `react-native-standards/references/stack-radar.md`
+3. Skill `react-native-docs/SKILL.md` (Docs location). Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`. On `unconfigured` or `missing`, ask for the folder and run the installer before reading docs. On `detached`, stop; do not read or write agent docs.
+4. `{docs_dir}/MEMORIES.md` if it exists — `confirmed` entries on this branch are ground truth. Also read unit memories that apply to the files you will touch (`units/<p>/` when `<p>` is an ancestor of those files; `flows/<slug>/` when a Scope glob matches). A memory that exists only on another docs branch is not ground truth until `/rn-docs --merge`.
+5. `{docs_dir}/TECH.md` if it exists — project-rule overrides beat the skill; Stack section is inventory
+6. `react-native-standards/references/stack-radar.md`
 
 If this is not a React Native / Expo repo (`react-native` absent from `package.json`) and the user did not ask to start a new one, STOP and say so.
 
@@ -36,9 +37,10 @@ Match the user's request to **one** primary workflow. Do not run all four.
 |-------------|--------|
 | Implement, fix, refactor, migrate, or "just change this" | Follow `commands/rn-triage.md` exactly |
 | Document the project, a feature, brownfield analysis, tech-debt, product flows | Follow `commands/rn-docs.md` exactly |
+| Merge docs after a branch merge, or catch a feature branch up | Follow `commands/rn-docs.md` with `--merge <branch>` |
 | New feature / screen / hook / component from scratch | Follow `commands/rn-scaffold.md`, then `commands/rn-triage.md` before filling TODOs |
 | Stack versions, "is X deprecated?", radar refresh | Follow `commands/rn-radar.md` exactly |
-| Ambiguous | ASK one question: implement, document, scaffold, or radar? |
+| Ambiguous | ASK one question: implement, document, scaffold, radar, or merge docs? |
 
 Announce the route in one line before executing: `Routing to /rn-triage` (or docs / scaffold / radar).
 
@@ -47,10 +49,11 @@ Announce the route in one line before executing: `Routing to /rn-triage` (or doc
 ## Orchestration rules
 
 - **Triage before code.** No file writes for product code until `/rn-triage` reports `Ready to implement: YES`.
-- **Scope Ceiling.** Touch only `SCOPE_IN` files. Record everything else in `docs/TECH_DEBT.md` as `DEFERRED` (create the file from the template if it does not exist).
-- **Quality Floor.** Every new or edited line meets `docs/TECH.md` (project overrides) and the stack radar. No frozen/deprecated APIs.
+- **Scope Ceiling.** Touch only `SCOPE_IN` files. Record everything else in `{docs_dir}/TECH_DEBT.md` as `DEFERRED` (create the file from the template if it does not exist). Run `rn-docs-dir.sh --write` before that write. `--init` only after Abu Faruq agrees.
+- **Quality Floor.** Every new or edited line meets `{docs_dir}/TECH.md` (project overrides) and the stack radar. No frozen/deprecated APIs.
 - **Escape hatch.** If the floor cannot be met inside the ceiling, STOP and ask (widen vs workaround + tech-debt). Do not choose.
-- **Memories.** Never mark a memory `confirmed` without Abu Faruq saying so. When he says a finding is intentional, append a `confirmed` row to the unit `docs/MEMORIES.md` if the whole SCOPE_IN sits in one unit that already has FEATURE.md or unit MEMORIES.md; otherwise append to `docs/MEMORIES.md`. Create the target file from the template if it does not exist.
+- **Memories.** Never mark a memory `confirmed` without Abu Faruq saying so. When he says a finding is intentional, append a `confirmed` row to the unit `MEMORIES.md` if the whole SCOPE_IN sits in one unit that already has FEATURE.md or unit MEMORIES.md; otherwise append to `{docs_dir}/MEMORIES.md`. Create the target file from the template if it does not exist.
+- **Docs stay outside the app.** Do not write PRODUCT, STRUCTURE, TECH, MEMORIES, TECH_DEBT, or FEATURE files into the app repo. The only exception is an explicit `--docs-dir` on that run.
 - **Docs honesty.** Every business-rule claim needs `file:line`. Inferred facts stay marked inferred. Do not overwrite `human-owned` docs without a diff + approval.
 - **Radar.** Never auto-adopt ecosystem changes. `/rn-radar` asks once per proposed edit.
 - **Sub-agents write nothing.** `rn-codebase-analyzer`, `rn-standards-critic`, and `rn-radar-researcher` return structured results only. You (or the command) merge and write.
