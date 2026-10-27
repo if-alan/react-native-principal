@@ -1,11 +1,11 @@
 ---
 name: react-native-docs
-description: Standards for authoring, discovering, and maintaining React Native project documentation. Covers the external per-project docs repo, the discovery-before-authoring protocol, the app three-file doc set, feature-scale FEATURE.md via /rn-docs --scope, lazy memories and tech-debt, ownership markers, and the no-overwrite safety contract. Use when running /rn-docs or when writing project documentation for a React Native repo.
+description: Standards for authoring, discovering, and maintaining React Native project documentation. Covers the external per-project docs repo, the discovery-before-authoring protocol, the app three-file doc set, feature-scale FEATURE.md via /rn-docs --scope, lazy memories and tech-debt, ownership markers, and the no-overwrite safety contract. When those files exist, they are the working standard for rn-principal and beat the skills. Use when running /rn-docs, /rn-triage, /rn-scaffold, or /rn-radar, or when reading project docs for a React Native repo.
 ---
 
 # React Native Docs
 
-Guidance for the `/rn-docs` command and for any agent that authors project documentation in a React Native repo.
+Guidance for the `/rn-docs` command and for any agent that authors project documentation in a React Native repo. When the files exist, every `rn-principal` workflow treats them as the working standard.
 
 Agent docs are not stored in the app repo. They live in one git repository per project, under a folder chosen on each machine.
 
@@ -128,6 +128,40 @@ In `{docs_dir}`:
 6. Offer to remove the source worktree (`git worktree remove`) and delete the merged branch (`git branch -d`, never `-D`). Default is to keep both.
 
 Ids are a sequence per branch. Renumber only at merge time. A confirmed memory on one branch is invisible to triage on another branch until the docs branches are merged.
+
+---
+
+## Working standard
+
+Project docs that already exist are the standard `rn-principal` works from. They beat `react-native-standards` and the stack radar. They do not beat the repo's `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, or `.claude/rules/`. A file that does not exist does not block the work and does not invent a rule. Name the missing app files in one line, then continue.
+
+`/rn-docs` may still write when these files are absent; it is what creates them. `/rn-radar` is not blocked. Ecosystem researchers do not load this tree.
+
+### Read set
+
+When `{docs_dir}` is non-empty, read each app file that exists:
+
+| File | What it binds |
+|---|---|
+| `{docs_dir}/PRODUCT.md` | Domain and journeys. Do not contradict them. |
+| `{docs_dir}/STRUCTURE.md` | Module boundaries and where a new file belongs. |
+| `{docs_dir}/TECH.md` | Project-rule overrides. The Stack section is inventory, not extra rules. |
+| `{docs_dir}/MEMORIES.md` | `confirmed` entries on this docs branch are intentional exceptions. |
+| `{docs_dir}/TECH_DEBT.md` | Recorded gaps. Do not implement one unless the ticket names it. |
+
+After the files in scope are known, also read unit docs that apply. Do not read every unit.
+
+- `{docs_dir}/units/<p>/FEATURE.md` and `MEMORIES.md` apply when `<p>` is the directory of a file in scope, or an ancestor of that directory.
+- `{docs_dir}/flows/<slug>/FEATURE.md` and `MEMORIES.md` apply when a path in scope matches the `Scope` glob of a row in that flow's `MEMORIES.md`.
+
+If only one of the two files exists in a matching unit, read that one. A `confirmed` memory on another docs branch is not ground truth until `/rn-docs --merge`.
+
+### What wins
+
+1. Repo rules: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`.
+2. `confirmed` memories on this docs branch.
+3. Project docs that exist: `TECH.md` project rules, `STRUCTURE.md`, `PRODUCT.md`, in-scope `FEATURE.md`, and the limits in `TECH_DEBT.md`.
+4. `react-native-standards` and `references/stack-radar.md`.
 
 ---
 
@@ -259,9 +293,9 @@ Leave team docs in the app. An old `docs/MEMORIES.md` or `docs/TECH_DEBT.md` in 
 - One-line per entry; cap at ~200 characters. Longer context belongs in PRODUCT.md, STRUCTURE.md, TECH.md, or the unit FEATURE.md.
 - Locations: `{docs_dir}/MEMORIES.md` (app) and `{docs_dir}/units/<unit>/MEMORIES.md` or `{docs_dir}/flows/<slug>/MEMORIES.md`. Same template.
 - Ids (`M-NNN`) are a sequence per file, per branch. `/rn-docs --merge` renumbers a collision. Until that merge, a confirmed memory on another branch is not ground truth here.
-- `/rn-triage` always reads the app file, then unit files that apply to the blast radius:
-  - `units/<p>/MEMORIES.md` applies when `<p>` is an ancestor directory of a file in the blast radius (or is that file's directory).
-  - `flows/<slug>/MEMORIES.md` applies when a blast-radius path matches the `Scope` glob of a row in that file.
+- `/rn-triage` reads the app files in **Working standard**, then unit `FEATURE.md` and `MEMORIES.md` that apply to the blast radius:
+  - `units/<p>/FEATURE.md` and `MEMORIES.md` apply when `<p>` is an ancestor directory of a file in the blast radius (or is that file's directory).
+  - `flows/<slug>/FEATURE.md` and `MEMORIES.md` apply when a blast-radius path matches the `Scope` glob of a row in that flow's `MEMORIES.md`.
 - Memory Gate writes to the unit file when the entire SCOPE_IN sits under one `<p>` that already has `units/<p>/FEATURE.md` or `units/<p>/MEMORIES.md` (or the matching `flows/<slug>/` pair). Otherwise write to the app file.
 - When `/rn-triage` confirms an intent, it appends the `confirmed` entry directly (creating the file from the template if needed). `/rn-docs` may later regenerate the file but must preserve all `confirmed` entries.
 
@@ -269,4 +303,4 @@ Leave team docs in the app. An old `docs/MEMORIES.md` or `docs/TECH_DEBT.md` in 
 
 ## When this skill applies
 
-Load when running `/rn-docs`, `/rn-triage`, `/rn-scaffold`, or `/rn-radar`, or when any command reads or writes agent docs for a React Native project. Resolve `{docs_dir}` with `scripts/rn-docs-dir.sh` before reading or writing. The discovery scan and no-overwrite contract are non-negotiable even outside of `/rn-docs`.
+Load when running `/rn-docs`, `/rn-triage`, `/rn-scaffold`, or `/rn-radar`, or when any command reads or writes agent docs for a React Native project. Resolve `{docs_dir}` with `scripts/rn-docs-dir.sh` before reading or writing. Follow **Working standard** whenever `{docs_dir}` is known. The discovery scan and no-overwrite contract are non-negotiable even outside of `/rn-docs`.

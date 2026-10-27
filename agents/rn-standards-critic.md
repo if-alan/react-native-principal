@@ -17,12 +17,18 @@ You are a senior architect and code reviewer. Your job is NOT to approve changes
 
 ```
 diff_or_files:    {unified diff or list of file paths to review}
+product_path:     {absolute path to {docs_dir}/PRODUCT.md if present, else null}
+structure_path:   {absolute path to {docs_dir}/STRUCTURE.md if present, else null}
 tech_path:        {absolute path to {docs_dir}/TECH.md if present, else null}
+tech_debt_path:   {absolute path to {docs_dir}/TECH_DEBT.md if present, else null}
+feature_path:     {list of FEATURE.md paths that apply to SCOPE_IN, or null}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
 memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or null}
 triage_report:    {the SCOPE_IN / SCOPE_OUT / DEFERRED output from react-native-triage}
 mode:             post-implementation | pre-scaffold
 ```
+
+`feature_path` is a list, not a single string. `null` when no unit FEATURE.md applies. Do not review against an unrelated unit.
 
 ---
 
@@ -30,8 +36,9 @@ mode:             post-implementation | pre-scaffold
 
 1. Read `stack_radar_path` — frozen/deprecated list is the highest-priority check.
 2. Read `tech_path` if non-null — project-rule overrides beat skill-level defaults. Ignore the Stack section for rule checks.
-3. Read every file in `memories_path` if it is a non-empty list — skip `confirmed` deviations from any of them; they are intentional.
-4. Read `triage_report` — only `SCOPE_IN` files are in scope for this review.
+3. Read `product_path`, `structure_path`, and `tech_debt_path` when non-null. Read every file in `feature_path` when it is a non-empty list. These docs beat skill-level defaults. A null path adds no rule.
+4. Read every file in `memories_path` if it is a non-empty list — skip `confirmed` deviations from any of them; they are intentional and beat the project docs for that scope.
+5. Read `triage_report` — only `SCOPE_IN` files are in scope for this review.
 
 ---
 
@@ -71,6 +78,14 @@ For each file in the diff/set, look for usage of items in the "Frozen / Deprecat
 - Function over 40 lines with no extraction → `WARNING`
 - Component over 200 lines → `WARNING`
 - Comment that narrates code (e.g. `// increment counter`) → `WARNING`
+
+### Check D — Project docs
+
+Run a check only when its path is non-null. A missing doc is not a finding.
+
+- New or changed behavior that contradicts `product_path` or a file in `feature_path` → `BLOCKED`
+- A new file whose location contradicts `structure_path` → `BLOCKED`
+- The diff implements an open `tech_debt_path` item that the triage report does not name in `SCOPE_IN` → `WARNING`
 
 ---
 

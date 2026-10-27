@@ -16,7 +16,7 @@ With `--scope`: writes `{docs_dir}/units/<unit>/FEATURE.md` or `{docs_dir}/flows
 
 With `--merge <branch>`: merges that docs branch into the current one. No analyzer. Follow [Merge](#merge) below.
 
-Resolve paths with `react-native-docs/SKILL.md` (Docs location). Do not write agent docs into the app repo.
+Resolve paths with `react-native-docs/SKILL.md` (Docs location). Follow **Working standard** for files that already exist. Do not write agent docs into the app repo.
 
 ---
 
@@ -38,7 +38,7 @@ If `merge_branch` is set, skip Steps 1–6 and follow [Merge](#merge). `--scope`
 
 ## Step 0 — Resolve `{docs_dir}`
 
-1. Load `react-native-docs/SKILL.md` (Docs location) and follow it.
+1. Load `react-native-docs/SKILL.md` (Docs location and Working standard) and follow it.
 2. IF `docs_dir_override` is set: `{docs_dir}` is that path. Skip the script. Continue at Step 1.
 3. Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`.
 4. IF `mode` is `unconfigured` or `missing`: ask for the folder, run the installer as the skill describes, then re-run this step. Do not write docs into the app while waiting.
@@ -62,6 +62,7 @@ If `merge_branch` is set, skip Steps 1–6 and follow [Merge](#merge). `--scope`
 1. `react-native-docs/SKILL.md` is already loaded.
 2. Load: `react-native-standards/SKILL.md`
 3. Read: `react-native-standards/references/stack-radar.md`
+4. Follow **Working standard**. Read whichever exist of `{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md`. Name missing app files in one line and continue. This command may write the files that are absent. Do not treat a missing file as a reason to stop. Unit `FEATURE.md` and `MEMORIES.md` are read at the end of Step 3, after the unit path is known.
 
 ---
 
@@ -114,6 +115,8 @@ IF `scope_arg` is **not** an existing directory:
 
 IF `{docs_dir}/PRODUCT.md` does not exist: continue, but warn: "App docs are missing (`{docs_dir}/PRODUCT.md`). Writing unit FEATURE.md only. Run `/rn-docs` without `--scope` for the app map." Do **not** silently run a full app `/rn-docs`.
 
+Read `unit_feature_md` and `unit_memories_md` when those files exist. They are the standard for this unit. A missing unit file does not stop this command.
+
 ---
 
 ## Step 4 — Discovery scan
@@ -151,10 +154,14 @@ Discovery:
 Dispatch `agents/rn-codebase-analyzer.md`. One agent per route group or module when `scoped = false`. One agent when `scoped = true`. Pass absolute paths:
 
 - `stack_radar_path`
+- `product_path` (`{docs_dir}/PRODUCT.md` if it exists, else null)
+- `structure_path` (`{docs_dir}/STRUCTURE.md` if it exists, else null)
 - `tech_path` (`{docs_dir}/TECH.md` if it exists, else null)
-- `memories_path`: existing files among `{docs_dir}/MEMORIES.md` and `unit_memories_md`; or null if neither exists
+- `tech_debt_path` (`{docs_dir}/TECH_DEBT.md` if it exists, else null)
+- `feature_path`: this unit's `FEATURE.md` if it exists, else null. Scoped runs use `unit_feature_md`. Unscoped runs use `{docs_dir}/units/{unit_path}/FEATURE.md`.
+- `memories_path`: existing files among `{docs_dir}/MEMORIES.md` and this unit's `MEMORIES.md` (`unit_memories_md` when scoped; `{docs_dir}/units/{unit_path}/MEMORIES.md` when not); or null if neither exists
 
-When scoped, also pass that unit's `MEMORIES.md` if it exists. The analyzer reads the app repo. It does not write.
+The analyzer reads the app repo and those docs. It does not write. Do not pass unrelated unit files.
 
 ### Greenfield
 

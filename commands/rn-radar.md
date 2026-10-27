@@ -35,6 +35,8 @@ Extract:
 - `review_interval_days` from frontmatter
 - Current content per topic section
 
+If this command is running inside a React Native project, resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (Docs location and Working standard in `react-native-docs/SKILL.md`). On `unconfigured`, `missing`, or `detached`, say why and continue. Do not block research. When `{docs_dir}` is set, read whichever of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` exist. Name missing ones in one line. Do not pass this tree to researchers.
+
 ---
 
 ## Step 2 — Check staleness
@@ -91,7 +93,7 @@ IF there are no proposed changes → PRINT: "Radar is current. No changes propos
 
 ## Step 5 — Review gate (AskUserQuestion per change)
 
-For each proposed change, ask the user individually:
+For each proposed change, ask the user individually. Set `Project docs` from the `TECH.md` project rules read in Step 1. The Stack section is inventory, not a project rule. `no conflict` when those rules do not contradict the change. `docs not present` when `TECH.md` was not read.
 
 ```
 Proposed radar update #{N}:
@@ -100,6 +102,7 @@ Proposed radar update #{N}:
   Evidence: {source}
   Confidence: {level}
 
+Project docs: {contradicts a TECH.md project rule | no conflict | docs not present}
 Apply this change? (yes / no / defer)
 ```
 
@@ -118,7 +121,7 @@ For each approved change:
 1. Update the relevant section of `react-native-standards/references/stack-radar.md`.
 2. Update the frontmatter `last_reviewed` date and `rn_version` / `expo_sdk` if changed.
 3. Move any item promoted to "frozen" into the Frozen/Deprecated table.
-4. If this command is running inside a React Native project, resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (Docs location in `react-native-docs/SKILL.md`). On `unconfigured`, `missing`, or `detached`, skip the project file and say why. If `{docs_dir}/TECH.md` exists and a version in its Stack section (`<!-- BEGIN STACK` … `<!-- END STACK -->`) is now out of date, run the script with `--write` first when `state` is not `ready`, then replace that section only. Do not rewrite Project rules. Bump `last-updated` in the TECH.md frontmatter. If `TECH.md` is missing, skip — `/rn-docs` owns creating it. Do not create a docs repo from `/rn-radar`.
+4. If this command is running inside a React Native project, the app docs were read in Step 1. Resolve `{docs_dir}` again with `react-native-docs/scripts/rn-docs-dir.sh --read` (Docs location and Working standard in `react-native-docs/SKILL.md`) before a write. On `unconfigured`, `missing`, or `detached`, skip the project file and say why. If `{docs_dir}/TECH.md` exists and a version in its Stack section (`<!-- BEGIN STACK` … `<!-- END STACK -->`) is now out of date, run the script with `--write` first when `state` is not `ready`, then replace that section only. Do not rewrite Project rules. Bump `last-updated` in the TECH.md frontmatter. If `TECH.md` is missing, skip — `/rn-docs` owns creating it. Do not create a docs repo from `/rn-radar`.
 
 ---
 

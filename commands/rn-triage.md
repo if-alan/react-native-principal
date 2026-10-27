@@ -28,17 +28,16 @@ IF `change_description` is empty AND `post_impl = false`:
 
 1. Load skill: `react-native-standards/SKILL.md`
 2. Load skill: `react-native-triage/SKILL.md`
-3. Load skill: `react-native-docs/SKILL.md` (Docs location only).
+3. Load skill: `react-native-docs/SKILL.md` (Docs location and Working standard).
 4. Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`.
-   - `unconfigured` or `missing`: ask for the docs folder and run the installer, as that skill describes, then re-run. Do not skip memories because the folder is unset.
+   - `unconfigured` or `missing`: ask for the docs folder and run the installer, as that skill describes, then re-run. Do not skip project docs because the folder is unset.
    - `detached`: STOP. Do not read or write agent docs.
    - `not-git`: continue only if this is a greenfield app that is not a git repo yet; otherwise STOP.
    - Otherwise `{docs_dir}` is the script's `docs_dir` (empty when `state=no-repo`). `reading_from` may be the default branch when `state=new-branch`. Say so in one line. Do not create a branch during triage reads.
-5. IF `{docs_dir}/MEMORIES.md` exists → read it. Treat `confirmed` entries as ground truth for this branch.
-6. IF `{docs_dir}/TECH.md` exists → read it. Project-rule overrides in that file beat skill defaults. The Stack section is inventory, not extra rules.
-7. Read `react-native-standards/references/stack-radar.md`.
+5. Follow **Working standard**. If `{docs_dir}` is set, read whichever exist of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md`. Name missing files in one line and continue. `confirmed` memories on this branch are ground truth. `TECH.md` project rules beat the skill; the Stack section is inventory. Do not contradict `PRODUCT.md`. Place new files per `STRUCTURE.md`. Do not implement a `TECH_DEBT.md` item the ticket does not name.
+6. Read `react-native-standards/references/stack-radar.md`.
 
-Unit memories under `{docs_dir}/units/` and `{docs_dir}/flows/` are loaded during skill Step 3–6, once the blast radius is known — not here. A memory confirmed only on another docs branch is not ground truth until `/rn-docs --merge`.
+Unit `FEATURE.md` and `MEMORIES.md` under `{docs_dir}/units/` and `{docs_dir}/flows/` are loaded during skill Step 3, once the blast radius is known — not here. A memory confirmed only on another docs branch is not ground truth until `/rn-docs --merge`.
 
 ---
 
@@ -69,7 +68,11 @@ Invoke `agents/rn-standards-critic.md` with:
 
 ```
 diff_or_files:    [list of modified files]
+product_path:     {docs_dir}/PRODUCT.md (if it exists, else null)
+structure_path:   {docs_dir}/STRUCTURE.md (if it exists, else null)
 tech_path:        {docs_dir}/TECH.md (if it exists, else null)
+tech_debt_path:   {docs_dir}/TECH_DEBT.md (if it exists, else null)
+feature_path:     [each unit FEATURE.md that applies to the blast radius, else null]
 stack_radar_path: react-native-standards/references/stack-radar.md
 memories_path:    [{docs_dir}/MEMORIES.md if it exists, plus each unit MEMORIES.md that applies to the blast radius]
 triage_report:    [the triage report from Step 2]

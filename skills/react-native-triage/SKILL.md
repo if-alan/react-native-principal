@@ -7,7 +7,7 @@ description: Mandatory pre-implementation gate for all React Native code changes
 
 **Load this skill before writing or modifying any React Native code.** Triage is a gate, not an estimate. Output must be confirmed or adjusted before implementation begins.
 
-Resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (`react-native-docs/SKILL.md`, Docs location) before this skill's steps. Read `{docs_dir}/MEMORIES.md` first (if it exists). After the blast radius is known, also read unit memories that apply. Entries with `status: confirmed` on this docs branch are ground truth. A memory that lives only on another docs branch is not.
+Resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (`react-native-docs/SKILL.md`, Docs location) before this skill's steps. Follow **Working standard** in that skill: read `{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` when each exists. Name any that are missing in one line and continue. After the blast radius is known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. Entries with `status: confirmed` on this docs branch are ground truth. A memory that lives only on another docs branch is not.
 
 ---
 
@@ -55,12 +55,12 @@ Blast radius:
 
 Anything outside this list is SCOPE_OUT by default. If a consumer is affected but fixing it is out of scope, add it to DEFERRED.
 
-After listing the blast radius, read unit memories under `{docs_dir}`:
+After listing the blast radius, read unit docs under `{docs_dir}` that apply. Do not read unrelated units.
 
-- `{docs_dir}/units/<p>/MEMORIES.md` applies when `<p>` is the directory of a blast-radius file, or an ancestor of that directory.
-- `{docs_dir}/flows/<slug>/MEMORIES.md` applies when a blast-radius path matches the `Scope` glob of a row in that file.
+- `{docs_dir}/units/<p>/FEATURE.md` and `MEMORIES.md` apply when `<p>` is the directory of a blast-radius file, or an ancestor of that directory.
+- `{docs_dir}/flows/<slug>/FEATURE.md` and `MEMORIES.md` apply when a blast-radius path matches the `Scope` glob of a row in that flow's `MEMORIES.md`.
 
-Those `confirmed` entries are ground truth for Steps 4–6. Do not search the app repo for `**/docs/MEMORIES.md`.
+If only one of the two files exists, read that one. Those `confirmed` memories are ground truth for Steps 4–6. Do not contradict an applicable `FEATURE.md`. Do not search the app repo for `**/docs/MEMORIES.md`.
 
 ---
 
@@ -68,11 +68,15 @@ Those `confirmed` entries are ground truth for Steps 4–6. Do not search the ap
 
 **Scope Ceiling (breadth):** The change set is exactly the blast radius above. No additional files are touched, even if they would benefit from cleanup. Opportunistic improvements go in DEFERRED.
 
-**Quality Floor (depth):** Every line added or modified must meet project overrides in `{docs_dir}/TECH.md` (if it exists) and the rules in `react-native-standards/SKILL.md`. Specifically:
+**Quality Floor (depth):** Every line added or modified must meet the project docs that exist and the rules in `react-native-standards/SKILL.md`. The docs beat the skill. Specifically:
 - No frozen or deprecated API (see `references/stack-radar.md` Frozen/Deprecated section)
 - No pattern on the time-bomb list
 - TypeScript strict — no `any` without a comment
 - The change must not introduce a future migration obligation
+- Do not contradict `{docs_dir}/PRODUCT.md` or an in-scope `FEATURE.md`
+- Place new files where `{docs_dir}/STRUCTURE.md` says they belong
+- Do not implement an open `{docs_dir}/TECH_DEBT.md` item unless the ticket names it
+- Project rules in `{docs_dir}/TECH.md` apply. The Stack section is inventory, not extra rules
 
 **The gap:** Every deviation between the file's current state and the Quality Floor that falls outside the Scope Ceiling becomes a DEFERRED entry.
 

@@ -75,7 +75,7 @@ Code already written: `/rn-triage --post-impl`. New files: `/rn-scaffold`.
 3. Maps the blast radius (files touched + consumers)
 4. Applies **Scope Ceiling** (do not widen beyond blast radius) and **Quality Floor** (every new line meets current standard)
 5. Runs the **time-bomb guard** — refuses any frozen/deprecated API even when it is the fastest path
-6. Checks `MEMORIES.md` in the docs worktree for this branch, then unit memories that apply to the blast radius, to skip known intentional deviations
+6. Reads the project docs that exist (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`), then unit `FEATURE.md` and memories that apply to the blast radius. Those docs beat the skills. A missing file does not block the ticket. Confirmed memories skip known intentional deviations
 7. After implementation, invokes `rn-standards-critic` for a final verdict
 8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write)
 
@@ -118,7 +118,7 @@ flowchart TD
 |-------|------|-----------|---------|
 | `rn-principal` | Routes the request, enforces the gates, merges worker results, and writes files | `/rn`, `@rn-principal`, or the hook reminder | `ROUTED`, `IMPLEMENTED`, `DOCUMENTED`, or `BLOCKED` |
 | `rn-codebase-analyzer` | Reads one module and returns YAML for its shape, flows, tech debt, and proposed memories | `/rn-docs`, one per module in parallel, or one agent with `--scope` | YAML |
-| `rn-standards-critic` | Reviews a diff against the standards and the stack radar | `/rn-triage` after implementation; `/rn-scaffold` before any file is written | `APPROVED`, `APPROVED_WITH_WARNINGS`, or `BLOCKED` |
+| `rn-standards-critic` | Reviews a diff against the project docs that exist, the standards, and the stack radar | `/rn-triage` after implementation; `/rn-scaffold` before any file is written | `APPROVED`, `APPROVED_WITH_WARNINGS`, or `BLOCKED` |
 | `rn-radar-researcher` | Researches one ecosystem topic and cites sources. Ten topics: framework, navigation, state, storage, animation, styling, testing, build, native modules, linting | `/rn-radar`, one per topic in parallel | Findings report |
 
 ### Commands
@@ -129,7 +129,7 @@ flowchart TD
 | `/rn-triage` | Gate before code, then memories and tech debt. The loop is in section 3 | `rn-standards-critic` | `react-native-standards`, `react-native-triage` |
 | `/rn-docs` | Writes the app docs outside the app repo, `FEATURE.md` with `--scope`, or merges a docs branch with `--merge` | `rn-codebase-analyzer` | `react-native-docs`, `react-native-standards` |
 | `/rn-scaffold` | Creates a feature, screen, hook, component, store slice, or API client | `rn-standards-critic` | `react-native-standards`, `react-native-triage` (steps 1–4) |
-| `/rn-radar` | Refreshes the stack radar and asks about each proposed change | `rn-radar-researcher` | None. Reads `stack-radar.md` |
+| `/rn-radar` | Refreshes the stack radar and asks about each proposed change | `rn-radar-researcher` | Reads Working standard in `react-native-docs` when a project docs worktree exists. Researchers do not |
 
 ### Skills
 
@@ -137,13 +137,13 @@ flowchart TD
 |-------|----------|-----------|
 | `react-native-standards` | Architecture, stack defaults, clean code, state, performance, testing | `rn-principal` (preloaded), `/rn-triage`, `/rn-docs`, `/rn-scaffold` |
 | `react-native-triage` | Seven-step gate, plus a stop when quality cannot be met inside the scope | `rn-principal` (preloaded), `/rn-triage`, `/rn-scaffold` (steps 1–4) |
-| `react-native-docs` | Where docs live, discovery scan (ADOPT / EXTEND / CONFLICT / MIGRATE), ownership labels, no overwrite without approval | `/rn-docs`, and any command that reads or writes agent docs |
+| `react-native-docs` | Where docs live, the working standard (existing project docs beat the skills), discovery scan (ADOPT / EXTEND / CONFLICT / MIGRATE), ownership labels, no overwrite without approval | `/rn-docs`, and any command that reads or writes agent docs |
 
 `react-native-standards` has five reference files, including `stack-radar.md`. `react-native-docs` has six templates. Every workflow reads `stack-radar.md`. Only `/rn-radar` writes it, and only after you approve each change. `rn-principal` preloads `react-native-standards` and `react-native-triage`.
 
 ### Hook
 
-`detect-rn-context` adds a reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `MEMORIES.md` and `TECH.md` from the external docs worktree. If the docs folder is not set on this machine, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
+`detect-rn-context` adds a reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If the docs folder is not set on this machine, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
 
 - **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder's `package.json` lists `react-native`.
 - **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is a React Native project. A chat opened outside a React Native workspace gets no reminder.
@@ -264,7 +264,7 @@ A full `/rn-docs` writes three files. Two more appear only when there is somethi
 
 Bare top-level layers (`src/screens`, `src/hooks`, `src/lib`, …) are refused — pass a nested folder or a flow slug.
 
-`/rn-triage` reads the app `MEMORIES.md` for this branch, then `units/<p>/MEMORIES.md` when `<p>` contains a file in the blast radius, and `flows/<slug>/MEMORIES.md` when a row's Scope glob matches. `/rn-scaffold` does not create an empty FEATURE.md.
+`/rn-triage` reads the app docs that exist for this branch (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`). It then reads `units/<p>/FEATURE.md` and `MEMORIES.md` when `<p>` contains a file in the blast radius, and `flows/<slug>/FEATURE.md` and `MEMORIES.md` when a row's Scope glob matches. A missing file does not block the ticket. `/rn-scaffold` does not create an empty FEATURE.md.
 
 Pass `--docs-dir <path>` only when you explicitly want this run to write somewhere else, including inside the app. That bypasses `<docs-root>` for that run.
 

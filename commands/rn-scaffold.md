@@ -30,8 +30,8 @@ IF `scaffold_type` or `scaffold_name` is missing:
 
 1. Load: `react-native-standards/SKILL.md`
 2. Load: `react-native-triage/SKILL.md`
-3. Load `react-native-docs/SKILL.md` (Docs location). Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`. On `unconfigured` or `missing`, ask for the folder and run the installer before continuing. On `detached`, STOP. `{docs_dir}` may be empty when `state=no-repo` or `new-branch` with no default worktree yet; say which branch you are reading. Do not create a docs branch from scaffold.
-4. Read `{docs_dir}/TECH.md` (if it exists) and `{docs_dir}/STRUCTURE.md` (if it exists).
+3. Load `react-native-docs/SKILL.md` (Docs location and Working standard). Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`. On `unconfigured` or `missing`, ask for the folder and run the installer before continuing. On `detached`, STOP. `{docs_dir}` may be empty when `state=no-repo` or `new-branch` with no default worktree yet; say which branch you are reading. Do not create a docs branch from scaffold.
+4. Follow **Working standard**. Read whichever of these exist: `{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`. Name missing ones in one line and continue. If `--feature` is set, also read `{docs_dir}/units/src/features/{feature_name}/FEATURE.md` and `MEMORIES.md` when they exist. Do not read unrelated units.
 5. Detect architecture: check `src/features/` vs `src/` top-level directories. IF `arch_override` is set, use it.
 
 Declare: `Architecture: feature-first | layer-first`
@@ -98,7 +98,11 @@ For each file, generate idiomatic TypeScript code:
 Before writing a single file, invoke `agents/rn-standards-critic.md` with:
 ```
 diff_or_files:    [the proposed file contents as a virtual diff]
+product_path:     {docs_dir}/PRODUCT.md (if it exists, else null)
+structure_path:   {docs_dir}/STRUCTURE.md (if it exists, else null)
 tech_path:        {docs_dir}/TECH.md (if it exists, else null)
+tech_debt_path:   {docs_dir}/TECH_DEBT.md (if it exists, else null)
+feature_path:     [{docs_dir}/units/src/features/{feature_name}/FEATURE.md if --feature was set and that file exists, else null]
 stack_radar_path: react-native-standards/references/stack-radar.md
 memories_path:    [{docs_dir}/MEMORIES.md if it exists, plus {docs_dir}/units/src/features/{feature_name}/MEMORIES.md if --feature was set and that file exists]
 triage_report:    [from Step 2]

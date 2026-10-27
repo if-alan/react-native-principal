@@ -5,7 +5,7 @@ description: Principal-level React Native / Expo engineering standards for green
 
 # React Native Standards
 
-**Precedence:** the repo's `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`, `{docs_dir}/TECH.md` overrides, and reference feature implementations beat this file. `{docs_dir}` comes from `react-native-docs/scripts/rn-docs-dir.sh`. Do not impose stack choices from here onto an established repo unless migration is an explicit goal of the ticket.
+**Precedence:** these beat this file, in order: the repo's `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`, and reference feature implementations; then `confirmed` memories on this docs branch; then existing project docs from `{docs_dir}` (`TECH.md` project rules, `STRUCTURE.md`, `PRODUCT.md`, in-scope `FEATURE.md`, and the limits in `TECH_DEBT.md`). The Stack section of `TECH.md` is inventory, not extra rules. `{docs_dir}` comes from `react-native-docs/scripts/rn-docs-dir.sh`. Read those files when they exist (`react-native-docs/SKILL.md`, Working standard). A missing file does not block the work and does not invent a rule. Do not impose stack choices from here onto an established repo unless migration is an explicit goal of the ticket.
 
 ## Non-negotiables
 

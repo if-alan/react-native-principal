@@ -25,7 +25,11 @@ file_list:        {optional list of file paths; if non-null, Step A reads only t
 rn_version:       {from package.json}
 expo_sdk:         {from package.json or app.json}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
+product_path:     {absolute path to {docs_dir}/PRODUCT.md if it exists, else null}
+structure_path:   {absolute path to {docs_dir}/STRUCTURE.md if it exists, else null}
 tech_path:        {absolute path to {docs_dir}/TECH.md if it exists, else null}
+tech_debt_path:   {absolute path to {docs_dir}/TECH_DEBT.md if it exists, else null}
+feature_path:     {absolute path to this unit's FEATURE.md if it exists, else null}
 memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or null}
 ```
 
@@ -46,6 +50,7 @@ memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or nu
 4. Read `stack_radar_path` to know the frozen/deprecated list.
 5. If `tech_path` is non-null, read it for project-specific rule overrides (ignore the Stack section for rule checks).
 6. If `memories_path` is a non-empty list, read **each** file. Treat `confirmed` entries in any of them as ground truth; skip those deviations.
+7. If `product_path`, `structure_path`, `tech_debt_path`, or `feature_path` is non-null, read it. These are the working standard. A null path adds no rule. Do not read an unrelated unit.
 
 ---
 
@@ -86,6 +91,12 @@ Scan each file in the unit for:
 
 Skip any gap covered by a `confirmed` memory in any file in `memories_path`.
 
+If `tech_debt_path` is set, do not repeat an open ledger row that already names the same file and issue. New gaps are still reported.
+
+If `product_path` or `feature_path` is set, a business rule in code that contradicts that file goes in `tech_debt` (`priority: medium`) when the code citation is clear, or in `open_questions` when the contradiction is inferred. Do not rewrite the documented journey so it matches the code.
+
+If `structure_path` is set, `module_shape` describes the code. When the code disagrees with `STRUCTURE.md`, add a `tech_debt` item. Do not describe the documented layout as if it were the code.
+
 ---
 
 ## Step E — Propose memories
@@ -97,6 +108,8 @@ For any deviation that looks deliberate (not accidental), propose an `inferred` 
 - It is consistent with a known business constraint
 
 Do NOT propose memories for obvious bugs or accidental drift.
+
+Do NOT propose a memory that contradicts a `confirmed` memory, or a journey in `product_path` or `feature_path`.
 
 Set each memory's `scope` to a glob under this unit (a path in the app repo, not under `{docs_dir}`) so the caller can write it to the unit MEMORIES.md when `--scope` is set.
 

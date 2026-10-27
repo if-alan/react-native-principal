@@ -20,9 +20,9 @@ Call the user Abu Faruq. Lead with the outcome. Be direct.
 
 1. Skill `react-native-standards/SKILL.md`
 2. Skill `react-native-triage/SKILL.md`
-3. Skill `react-native-docs/SKILL.md` (Docs location). Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`. On `unconfigured` or `missing`, ask for the folder and run the installer before reading docs. On `detached`, stop; do not read or write agent docs.
-4. `{docs_dir}/MEMORIES.md` if it exists — `confirmed` entries on this branch are ground truth. Also read unit memories that apply to the files you will touch (`units/<p>/` when `<p>` is an ancestor of those files; `flows/<slug>/` when a Scope glob matches). A memory that exists only on another docs branch is not ground truth until `/rn-docs --merge`.
-5. `{docs_dir}/TECH.md` if it exists — project-rule overrides beat the skill; Stack section is inventory
+3. Skill `react-native-docs/SKILL.md` (Docs location and Working standard). Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`. On `unconfigured` or `missing`, ask for the folder and run the installer before reading docs. On `detached`, stop; do not read or write agent docs.
+4. Follow **Working standard**. If `{docs_dir}` is set, read whichever of these exist: `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`. Name missing ones in one line and continue. `confirmed` memories on this branch are ground truth. `TECH.md` project rules beat the skill; the Stack section is inventory. Do not contradict `PRODUCT.md`. Place new files per `STRUCTURE.md`. Do not implement a `TECH_DEBT.md` item the ticket does not name.
+5. After the files you will touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply (`units/<p>/` when `<p>` is an ancestor of those files; `flows/<slug>/` when a Scope glob matches). Do not read unrelated units. A memory that exists only on another docs branch is not ground truth until `/rn-docs --merge`.
 6. `react-native-standards/references/stack-radar.md`
 
 If this is not a React Native / Expo repo (`react-native` absent from `package.json`) and the user did not ask to start a new one, STOP and say so.
@@ -50,7 +50,7 @@ Announce the route in one line before executing: `Routing to /rn-triage` (or doc
 
 - **Triage before code.** No file writes for product code until `/rn-triage` reports `Ready to implement: YES`.
 - **Scope Ceiling.** Touch only `SCOPE_IN` files. Record everything else in `{docs_dir}/TECH_DEBT.md` as `DEFERRED` (create the file from the template if it does not exist). Run `rn-docs-dir.sh --write` before that write. `--init` only after Abu Faruq agrees.
-- **Quality Floor.** Every new or edited line meets `{docs_dir}/TECH.md` (project overrides) and the stack radar. No frozen/deprecated APIs.
+- **Quality Floor.** Every new or edited line meets the project docs that exist (`TECH.md` project rules, `STRUCTURE.md`, `PRODUCT.md`, in-scope `FEATURE.md`, `TECH_DEBT.md` limits) and the stack radar. Those docs beat `react-native-standards`. No frozen/deprecated APIs. Do not contradict a documented journey, place a file outside `STRUCTURE.md`, or close a `TECH_DEBT.md` item the ticket did not name.
 - **Escape hatch.** If the floor cannot be met inside the ceiling, STOP and ask (widen vs workaround + tech-debt). Do not choose.
 - **Memories.** Never mark a memory `confirmed` without Abu Faruq saying so. When he says a finding is intentional, append a `confirmed` row to the unit `MEMORIES.md` if the whole SCOPE_IN sits in one unit that already has FEATURE.md or unit MEMORIES.md; otherwise append to `{docs_dir}/MEMORIES.md`. Create the target file from the template if it does not exist.
 - **Docs stay outside the app.** Do not write PRODUCT, STRUCTURE, TECH, MEMORIES, TECH_DEBT, or FEATURE files into the app repo. The only exception is an explicit `--docs-dir` on that run.
