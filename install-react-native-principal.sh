@@ -325,7 +325,7 @@ export const RnContextPlugin = async () => {
         if (!text || !RN_RE.test(text)) return
         output.parts.push({
           type: "text",
-          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. Do not write agent docs into the app repo.",
+          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. If none of that set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs. Do not write agent docs into the app repo.",
         })
       } catch {
         // never break the chat flow on hook failure

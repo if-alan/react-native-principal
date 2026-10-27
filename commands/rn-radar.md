@@ -35,7 +35,7 @@ Extract:
 - `review_interval_days` from frontmatter
 - Current content per topic section
 
-If this command is running inside a React Native project, resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (Docs location and Working standard in `react-native-docs/SKILL.md`). On `unconfigured`, `missing`, or `detached`, say why and continue. Do not block research. When `{docs_dir}` is set, read whichever of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` exist. Name missing ones in one line. Do not pass this tree to researchers.
+If this command is running inside a React Native project, resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (Docs location and Working standard in `react-native-docs/SKILL.md`). On `unconfigured`, `missing`, or `detached`, say why and continue. Do not block research and do not offer to create the standard set. When `{docs_dir}` is set, read whichever of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` exist. Name missing ones in one line. Do not pass this tree to researchers.
 
 ---
 

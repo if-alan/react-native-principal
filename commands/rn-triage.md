@@ -30,11 +30,10 @@ IF `change_description` is empty AND `post_impl = false`:
 2. Load skill: `react-native-triage/SKILL.md`
 3. Load skill: `react-native-docs/SKILL.md` (Docs location and Working standard).
 4. Run `react-native-docs/scripts/rn-docs-dir.sh --project "<project-root>" --read`.
-   - `unconfigured` or `missing`: ask for the docs folder and run the installer, as that skill describes, then re-run. Do not skip project docs because the folder is unset.
    - `detached`: STOP. Do not read or write agent docs.
    - `not-git`: continue only if this is a greenfield app that is not a git repo yet; otherwise STOP.
-   - Otherwise `{docs_dir}` is the script's `docs_dir` (empty when `state=no-repo`). `reading_from` may be the default branch when `state=new-branch`. Say so in one line. Do not create a branch during triage reads.
-5. Follow **Working standard**. If `{docs_dir}` is set, read whichever exist of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md`. Name missing files in one line and continue. `confirmed` memories on this branch are ground truth. `TECH.md` project rules beat the skill; the Stack section is inventory. Do not contradict `PRODUCT.md`. Place new files per `STRUCTURE.md`. Do not implement a `TECH_DEBT.md` item the ticket does not name.
+   - Otherwise `{docs_dir}` is the script's `docs_dir` (empty when `state=no-repo` or when `mode` is `unconfigured` or `missing`). `reading_from` may be the default branch when `state=new-branch`. Say so in one line. Do not create a branch during triage reads.
+5. Follow **Working standard**, including **When the standard set is absent**. If the set exists, read whichever exist of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md`. Name missing files in one line and continue. `confirmed` memories on this branch are ground truth. `TECH.md` project rules beat the skill; the Stack section is inventory. Do not contradict `PRODUCT.md`. Place new files per `STRUCTURE.md`. Do not implement a `TECH_DEBT.md` item the ticket does not name. If the set is absent and he declines, remember `repo_docs_paths` for the critic. Do not ask for a docs folder on that path.
 6. Read `react-native-standards/references/stack-radar.md`.
 
 Unit `FEATURE.md` and `MEMORIES.md` under `{docs_dir}/units/` and `{docs_dir}/flows/` are loaded during skill Step 3, once the blast radius is known — not here. A memory confirmed only on another docs branch is not ground truth until `/rn-docs --merge`.
@@ -75,6 +74,7 @@ tech_debt_path:   {docs_dir}/TECH_DEBT.md (if it exists, else null)
 feature_path:     [each unit FEATURE.md that applies to the blast radius, else null]
 stack_radar_path: react-native-standards/references/stack-radar.md
 memories_path:    [{docs_dir}/MEMORIES.md if it exists, plus each unit MEMORIES.md that applies to the blast radius]
+repo_docs_paths:  [paths read for a repo-doc fallback, else null]
 triage_report:    [the triage report from Step 2]
 mode:             post-implementation
 ```
@@ -108,17 +108,17 @@ For each finding the user marks as intentional:
    Evidence: {file:line}
    ```
 2. Ask: "Does this look right? (yes / adjust)"
-3. On approval: append as a `confirmed` entry with a new `M-NNN` id. Choose the file:
+3. On approval, if this session is a repo-doc fallback: keep the entry in the report only. Do not create `{docs_dir}`. Otherwise append as a `confirmed` entry with a new `M-NNN` id. Choose the file:
    - IF the entire SCOPE_IN sits under one `<p>` that already has `{docs_dir}/units/<p>/FEATURE.md` or `{docs_dir}/units/<p>/MEMORIES.md` → write `{docs_dir}/units/<p>/MEMORIES.md`. The same rule applies to a `flows/<slug>/` pair when every SCOPE_IN path matches that file's Scope globs.
    - ELSE → write `{docs_dir}/MEMORIES.md`.
    Before the first write, run `rn-docs-dir.sh --write` (and `--init` only after Abu Faruq agrees, per the docs skill) so `{docs_dir}` is this branch's worktree. IF the target file does not exist, create it from `react-native-docs/templates/MEMORIES.md` first. If the table still has the placeholder `—` row, replace it rather than appending beside it. Do not also write it into `TECH.md` — memories are the single store of intent. Number `M-NNN` per file, per branch (unit files have their own sequence).
-4. Re-run critic to confirm the finding is now skipped.
+4. Re-run critic to confirm the finding is now skipped. On a repo-doc fallback, do not re-run for that reason. Say that the finding is accepted for this session only, because no memory file was written.
 
 ---
 
 ## Step 6 — DEFERRED entries
 
-For each `DEFERRED` item in the triage report, append to `{docs_dir}/TECH_DEBT.md`. Run `rn-docs-dir.sh --write` first (same `--init` rule as the Memory Gate) when `{docs_dir}` is not yet this branch's worktree:
+For each `DEFERRED` item in the triage report, append to `{docs_dir}/TECH_DEBT.md`. On a repo-doc fallback, keep the rows in the report only and skip the rest of this step. Otherwise run `rn-docs-dir.sh --write` first (same `--init` rule as the Memory Gate) when `{docs_dir}` is not yet this branch's worktree:
 
 ```markdown
 | TD-NNN | {DATE} | {file:line} | {issue} | {standard} | {priority} | open | — |

@@ -160,8 +160,32 @@ If only one of the two files exists in a matching unit, read that one. A `confir
 
 1. Repo rules: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`.
 2. `confirmed` memories on this docs branch.
-3. Project docs that exist: `TECH.md` project rules, `STRUCTURE.md`, `PRODUCT.md`, in-scope `FEATURE.md`, and the limits in `TECH_DEBT.md`.
+3. Project docs that exist: `TECH.md` project rules, `STRUCTURE.md`, `PRODUCT.md`, in-scope `FEATURE.md`, and the limits in `TECH_DEBT.md`. On a repo-doc fallback, the other app docs from the section below take this place.
 4. `react-native-standards` and `references/stack-radar.md`.
+
+### When the standard set is absent
+
+The standard set is absent when `{docs_dir}` is empty, or when that directory has none of `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`, and no `FEATURE.md` under `units/` or `flows/`.
+
+If the set is absent, look in the app repo for other docs. Use only these paths, not every markdown file:
+
+- `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`
+- `.cursor/rules/**/*.{md,mdc}`, `.claude/rules/**/*.md`
+- `.github/copilot-instructions.md`
+- `.bbflow/config.yaml`, `.bbflow/codebase/**`
+- `docs/**/*.md`, `README.md`
+- `adr/**/*.md`, `decisions/**/*.md`
+
+If none of those exist, say so in one line and continue with `react-native-standards` and the stack radar. Do not offer. On `unconfigured` or `missing`, ask for the docs folder as **Docs location** describes.
+
+If any exist, offer once per session, before implementation, scaffold, or critique:
+
+> No docs follow the react-native-docs set. This repo has other docs: {paths}. Create the standard set with /rn-docs? (yes / no)
+
+- `yes` → follow `commands/rn-docs.md`. Do not implement until that command finishes, or until he declines later. Ask for the docs folder only on this path.
+- `no` → do not ask again this session. Read every file from the list above that exists. Those files are the working standard for this session. They beat `react-native-standards` and the stack radar. `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, and `.claude/rules/` still win when they disagree with a README, `docs/` file, or ADR. Do not create `{docs_dir}`, do not run the installer, and do not write agent docs. On a later turn, read the same files again and do not repeat the offer.
+
+`/rn-docs` does not use this offer. Running it means he already asked for the standard set. `/rn-radar` does not offer; it keeps researching when the set is absent.
 
 ---
 
@@ -180,8 +204,8 @@ Scan in this order and classify each hit as `ADOPT`, `EXTEND`, `CONFLICT`, or `M
 | `.github/copilot-instructions.md` | GitHub Copilot instructions |
 | `.bbflow/config.yaml`, `.bbflow/codebase/**` | bb-flow state if present |
 | `{docs_dir}/**/*.md` | Agent docs for this branch, once `docs_dir` exists |
-| `docs/**/*.md`, `README.md` | Team docs inside the app. Input only |
-| `adr/**/*.md`, `decisions/**/*.md` | Decision records (read-only input) |
+| `docs/**/*.md`, `README.md` | Team docs inside the app. Input only when authoring the standard set. On a repo-doc fallback they are the session standard |
+| `adr/**/*.md`, `decisions/**/*.md` | Decision records. Read-only input when authoring. On a repo-doc fallback they are the session standard |
 | App files whose frontmatter `updated-by` contains `/rn-` | Previous agent docs left inside the app. Classify as `MIGRATE` |
 
 **ADOPT** — the existing doc already covers what is needed; reference it, do not duplicate.

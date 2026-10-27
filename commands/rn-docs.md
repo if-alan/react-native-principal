@@ -16,7 +16,7 @@ With `--scope`: writes `{docs_dir}/units/<unit>/FEATURE.md` or `{docs_dir}/flows
 
 With `--merge <branch>`: merges that docs branch into the current one. No analyzer. Follow [Merge](#merge) below.
 
-Resolve paths with `react-native-docs/SKILL.md` (Docs location). Follow **Working standard** for files that already exist. Do not write agent docs into the app repo.
+Resolve paths with `react-native-docs/SKILL.md` (Docs location). Follow **Working standard** for files that already exist. Do not use **When the standard set is absent**; this command is the `yes` path. Do not write agent docs into the app repo.
 
 ---
 

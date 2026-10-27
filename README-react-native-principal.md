@@ -75,9 +75,9 @@ Code already written: `/rn-triage --post-impl`. New files: `/rn-scaffold`.
 3. Maps the blast radius (files touched + consumers)
 4. Applies **Scope Ceiling** (do not widen beyond blast radius) and **Quality Floor** (every new line meets current standard)
 5. Runs the **time-bomb guard** — refuses any frozen/deprecated API even when it is the fastest path
-6. Reads the project docs that exist (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`), then unit `FEATURE.md` and memories that apply to the blast radius. Those docs beat the skills. A missing file does not block the ticket. Confirmed memories skip known intentional deviations
+6. Reads the project docs that exist (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`), then unit `FEATURE.md` and memories that apply to the blast radius. Those docs beat the skills. A missing file does not block the ticket. If none of that set exists and the app has other docs, the agent offers once to create it. If you decline, those repo docs are the standard for the session and nothing is written outside the app. Confirmed memories skip known intentional deviations
 7. After implementation, invokes `rn-standards-critic` for a final verdict
-8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write)
+8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write). Skips those writes when you declined the standard doc set
 
 ## 4. Keep the stack current
 
@@ -143,7 +143,7 @@ flowchart TD
 
 ### Hook
 
-`detect-rn-context` adds a reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If the docs folder is not set on this machine, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
+`detect-rn-context` adds a reminder: act as `rn-principal`, run `/rn-triage`, implement `SCOPE_IN` only, and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If that set is absent and the app has other docs, the reminder says to offer once to create it. If you decline, those repo docs beat the skills for the session and the agent does not write a docs repo. If the docs folder is not set and the app has no other docs, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
 
 - **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder's `package.json` lists `react-native`.
 - **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is a React Native project. A chat opened outside a React Native workspace gets no reminder.

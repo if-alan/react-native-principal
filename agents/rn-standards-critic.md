@@ -24,11 +24,12 @@ tech_debt_path:   {absolute path to {docs_dir}/TECH_DEBT.md if present, else nul
 feature_path:     {list of FEATURE.md paths that apply to SCOPE_IN, or null}
 stack_radar_path: {path to react-native-standards/references/stack-radar.md}
 memories_path:    {list of MEMORIES.md paths (app and/or unit) that exist; or null}
+repo_docs_paths:  {list of app-repo docs read after he declined the standard set, or null}
 triage_report:    {the SCOPE_IN / SCOPE_OUT / DEFERRED output from react-native-triage}
 mode:             post-implementation | pre-scaffold
 ```
 
-`feature_path` is a list, not a single string. `null` when no unit FEATURE.md applies. Do not review against an unrelated unit.
+`feature_path` is a list, not a single string. `null` when no unit FEATURE.md applies. Do not review against an unrelated unit. `repo_docs_paths` is a list. `null` when the standard set exists or he was not offered the fallback.
 
 ---
 
@@ -38,7 +39,8 @@ mode:             post-implementation | pre-scaffold
 2. Read `tech_path` if non-null — project-rule overrides beat skill-level defaults. Ignore the Stack section for rule checks.
 3. Read `product_path`, `structure_path`, and `tech_debt_path` when non-null. Read every file in `feature_path` when it is a non-empty list. These docs beat skill-level defaults. A null path adds no rule.
 4. Read every file in `memories_path` if it is a non-empty list — skip `confirmed` deviations from any of them; they are intentional and beat the project docs for that scope.
-5. Read `triage_report` — only `SCOPE_IN` files are in scope for this review.
+5. Read every file in `repo_docs_paths` if it is a non-empty list. Those docs beat skill-level defaults. `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, and `.claude/rules/` win over README, `docs/`, and ADRs in that list.
+6. Read `triage_report` — only `SCOPE_IN` files are in scope for this review.
 
 ---
 
@@ -86,6 +88,7 @@ Run a check only when its path is non-null. A missing doc is not a finding.
 - New or changed behavior that contradicts `product_path` or a file in `feature_path` → `BLOCKED`
 - A new file whose location contradicts `structure_path` → `BLOCKED`
 - The diff implements an open `tech_debt_path` item that the triage report does not name in `SCOPE_IN` → `WARNING`
+- New or changed behavior that contradicts a file in `repo_docs_paths` → `BLOCKED`, unless `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, or `.claude/rules/` allows it
 
 ---
 

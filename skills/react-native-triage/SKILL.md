@@ -7,7 +7,7 @@ description: Mandatory pre-implementation gate for all React Native code changes
 
 **Load this skill before writing or modifying any React Native code.** Triage is a gate, not an estimate. Output must be confirmed or adjusted before implementation begins.
 
-Resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (`react-native-docs/SKILL.md`, Docs location) before this skill's steps. Follow **Working standard** in that skill: read `{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` when each exists. Name any that are missing in one line and continue. After the blast radius is known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. Entries with `status: confirmed` on this docs branch are ground truth. A memory that lives only on another docs branch is not.
+Resolve `{docs_dir}` with `react-native-docs/scripts/rn-docs-dir.sh --read` (`react-native-docs/SKILL.md`, Docs location) before this skill's steps. Follow **Working standard** in that skill, including **When the standard set is absent**. If the set exists, read `{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` when each exists. Name any that are missing in one line and continue. After the blast radius is known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. Entries with `status: confirmed` on this docs branch are ground truth. A memory that lives only on another docs branch is not. If he declined the standard set, the repo docs from that offer are the standard for this session. Do not write `{docs_dir}`.
 
 ---
 
@@ -77,6 +77,7 @@ If only one of the two files exists, read that one. Those `confirmed` memories a
 - Place new files where `{docs_dir}/STRUCTURE.md` says they belong
 - Do not implement an open `{docs_dir}/TECH_DEBT.md` item unless the ticket names it
 - Project rules in `{docs_dir}/TECH.md` apply. The Stack section is inventory, not extra rules
+- On a repo-doc fallback, do not contradict the repo docs read for this session. `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, and `.claude/rules/` win over README, `docs/`, and ADRs
 
 **The gap:** Every deviation between the file's current state and the Quality Floor that falls outside the Scope Ceiling becomes a DEFERRED entry.
 
@@ -146,7 +147,8 @@ Option A — Widen scope:
 
 Option B — Contained workaround:
   Implement the minimum fix that does not worsen the frozen usage,
-  and add this DEFERRED entry to {docs_dir}/TECH_DEBT.md:
+  and add this DEFERRED entry to {docs_dir}/TECH_DEBT.md
+  (on a repo-doc fallback, keep it in the report only; do not create the file):
     <file:line> — migrate from <frozen API> to <replacement>
 
 Which do you prefer?
@@ -163,7 +165,7 @@ When you tell the agent that a finding is intentional, the agent appends a `conf
 - Entire SCOPE_IN contained in one `<p>` that already has `{docs_dir}/units/<p>/FEATURE.md` or `{docs_dir}/units/<p>/MEMORIES.md` → `{docs_dir}/units/<p>/MEMORIES.md`. Use `{docs_dir}/flows/<slug>/MEMORIES.md` when every SCOPE_IN path matches that file's Scope globs and the flow file already exists.
 - Otherwise → `{docs_dir}/MEMORIES.md`
 
-Run `rn-docs-dir.sh --write` before creating or editing those files. Run `--init` only after Abu Faruq agrees (`react-native-docs/SKILL.md`). Ids are per file, per branch.
+Run `rn-docs-dir.sh --write` before creating or editing those files. Run `--init` only after Abu Faruq agrees (`react-native-docs/SKILL.md`). Ids are per file, per branch. On a repo-doc fallback, keep the confirmed intent in the report only. Do not create `{docs_dir}`.
 
 ```markdown
 | M-NNN | YYYY-MM-DD | <scope glob> | deliberate-deviation | confirmed | <one-line description> | <file:line> |
