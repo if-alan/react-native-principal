@@ -236,9 +236,9 @@ git config rn-docs.key my-name
 
 The default docs branch follows the app's `origin/HEAD` (for example `development`). Until a feature branch has its own docs branch, reads use that default checkout. The first write creates the feature branch from it. A memory confirmed on one branch is not visible on another until you merge the docs.
 
-`/rn-docs --merge feature/TJA-2209`, run from `development` after the code is merged, merges the docs branch. Conflicts in PRODUCT, STRUCTURE, TECH, and FEATURE are shown for you to accept. MEMORIES and TECH_DEBT use `merge=union`. Afterward the agent renames duplicate `M-` and `TD-` ids. It asks before the merge commit, and it offers to delete the merged docs branch. The default is to keep it.
+`/rn-docs --merge feature/TJA-2209`, run from `development` after the code is merged, merges the docs branch. Conflicts in PRODUCT, STRUCTURE, TECH, and FEATURE are shown for you to accept. MEMORIES and TECH_DEBT use `merge=union`. Afterward the agent renames duplicate `M-` and `TD-` ids. Once the conflicts are resolved, it commits and pushes. It still offers to delete the merged docs branch. The default is to keep it.
 
-The agent asks before every docs commit. It pushes only when you ask, with `git push origin <branch>` and no `-u`. It does not fetch.
+When you asked for the docs update, the agent commits and pushes without a second question. The subject is `docs: <YYYY-MM-DD>`, using the newest `last-updated` in the files it just wrote. The push is `git push origin <branch>` with no `-u`. It does not fetch. Set `RN_DOCS_AUTO_PUBLISH=0` to ask before the commit and to push only when you ask. An update you requested to the skill itself is committed and pushed in the toolkit repo the same way.
 
 #### Files
 

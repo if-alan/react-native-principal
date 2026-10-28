@@ -106,12 +106,18 @@ Stop. Do not read or write agent docs until the project is on a branch.
 
 ### After writing
 
+When Abu Faruq asked for the update, commit and push without asking again. `RN_DOCS_AUTO_PUBLISH=0` turns that off: show `git status --short`, ask before committing, and push only if he then asks.
+
 In `{docs_dir}`:
 
-1. Show `git status --short`.
-2. Ask before committing.
-3. On yes, commit there. Message: `docs: <short summary>`. Do not set upstream.
-4. Push only if asked: `git push origin <branch>` with no `-u`. Do not fetch.
+1. Show `git status --short`. If it is empty, stop. Do not commit.
+2. Stage only the docs files this run wrote or edited. Do not stage anything else.
+3. Commit there. Subject: `docs: <YYYY-MM-DD>`. The date is the newest `last-updated` among the staged files. If a staged file has no `last-updated`, use today's date. Body: one line naming the files. Do not set upstream.
+4. Push: `git push origin <branch>` with no `-u`. Do not fetch. If the push fails, say so and stop. Do not retry with `--force`.
+
+The same steps apply when he asked to change this skill in the toolkit repo. Commit only the skill files from that request. Use today's date in the subject. Push the repo that contains the skill. If that repo is the `agent` submodule, also commit the parent gitlink and push the parent. Do not include unrelated dirty files.
+
+Skip this automatic commit when `docs_dir_override` points inside the app repo. Those files belong to the app's own commits.
 
 ### Merge
 
@@ -124,7 +130,7 @@ In `{docs_dir}`:
    - Same id, same row: keep one.
    - Same id, different text: ask.
    - A source-branch row whose id is already used: give it the next free id in that file. Update matching `TD-` references in the Frozen table of `TECH.md`. Sort the active TECH_DEBT table by priority (`high`, `medium`, `low`), then by id.
-5. Show what changed and ask. On yes, commit `docs: merge <branch>`. On no, `git merge --abort`.
+5. If a conflict is still unresolved, stop. Do not commit. Once every conflict he was asked about is resolved, follow **After writing**. The subject date is still the newest `last-updated`. The body line is `merge <branch>`. On a rejected resolution, `git merge --abort`.
 6. Offer to remove the source worktree (`git worktree remove`) and delete the merged branch (`git branch -d`, never `-D`). Default is to keep both.
 
 Ids are a sequence per branch. Renumber only at merge time. A confirmed memory on one branch is invisible to triage on another branch until the docs branches are merged.

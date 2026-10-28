@@ -159,6 +159,6 @@ New frozen/deprecated items:
 - Never reduce the confidence level of a finding to make it easier to adopt.
 - If a researcher returns a `low` confidence finding, surface it as low — do not promote it.
 - The Frozen/Deprecated table is append-only during this command. Removing a frozen item requires explicit user instruction.
-- After editing `{docs_dir}/TECH.md`, follow **After writing** in `react-native-docs/SKILL.md`: show `git status` in that worktree and ask before committing. Do not push unless asked. The stack-radar file itself stays in this toolkit repo, not in the docs repo.
+- After editing `{docs_dir}/TECH.md`, follow **After writing** in `react-native-docs/SKILL.md`: commit and push that worktree. Do not ask again. The stack-radar file itself stays in this toolkit repo, not in the docs repo. Do not commit or push `stack-radar.md` from this step.
 
 $ARGUMENTS

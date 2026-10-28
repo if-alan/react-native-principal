@@ -133,7 +133,7 @@ IF `{docs_dir}/TECH_DEBT.md` does not exist, create it from the template at `rea
 
 ## Step 7 — Commit offer
 
-Follow **After writing** in `react-native-docs/SKILL.md` when this command created or edited a file under `{docs_dir}`. Show `git status` there and ask before committing. Do not push unless asked.
+Follow **After writing** in `react-native-docs/SKILL.md` when this command created or edited a file under `{docs_dir}`. Commit and push. Do not ask again. On a repo-doc fallback this command wrote nothing, so skip this step.
 
 ---
 

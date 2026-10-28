@@ -278,7 +278,7 @@ Next steps:
   - Run /rn-radar to refresh the Stack section in TECH.md.
 ```
 
-Then follow **After writing** in `react-native-docs/SKILL.md`: show `git status` in `{docs_dir}` and ask before committing. Skip the commit offer when `docs_dir_override` points inside the app repo; those files belong to the app's own commits.
+Then follow **After writing** in `react-native-docs/SKILL.md`: commit and push `{docs_dir}`. Do not ask again. Skip that when `docs_dir_override` points inside the app repo; those files belong to the app's own commits.
 
 ---
 
@@ -312,7 +312,7 @@ Then follow **After writing** in `react-native-docs/SKILL.md`: show `git status`
 - Never fabricate business rules, file paths, or citations. If uncertain, use `[inferred]` or add to open questions.
 - Never author an empty `MEMORIES.md` or `TECH_DEBT.md`.
 - Never write agent docs into the app repo unless `--docs-dir` explicitly points there.
-- Never `git fetch`, `git push`, or `git switch` in the docs repo unless the skill's commit step says so. Push only when asked, and never with `-u`.
+- Never `git fetch` or `git switch` in the docs repo. Push only from **After writing**, with `git push origin <branch>` and no `-u`.
 - Dispatch analyzers in parallel when `scoped = false`; do not process modules serially.
 - Never regenerate app `STRUCTURE.md` or `TECH.md` in scoped mode.
 - Never auto-write all FEATURE.md files during a full `/rn-docs`.
