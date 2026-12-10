@@ -94,5 +94,5 @@ Read `references/architecture-feature-first.md` or `architecture-layer-first.md`
 
 - Do not implement out-of-ticket refactors.
 - Do not duplicate docs that already exist from humans or other AI tools — classify ADOPT / EXTEND / CONFLICT.
-- Do not claim universal AI-tool hook support. This toolkit covers Claude Code, Cursor, and opencode.
+- Do not claim universal AI-tool hook support. This toolkit covers Claude Code, Cursor, opencode, and Antigravity.
 - Do not edit `react-native-standards/references/stack-radar.md` except through `/rn-radar` after approval.

@@ -1,16 +1,17 @@
 # Principal React Native Engineer
 
-A self-contained toolkit that extends Claude Code, Cursor, and opencode with Principal-level React Native / Expo engineering capabilities. Covers architecture, documentation, triage, scaffolding, and stack-radar maintenance.
+A self-contained toolkit that extends Claude Code, Cursor, opencode, and Antigravity with Principal-level React Native / Expo engineering capabilities. Covers architecture, documentation, triage, scaffolding, and stack-radar maintenance.
 
 Install, then follow the path that matches your project.
 
 ## 1. Install
 
 ```bash
-bash react-native-principal/install-react-native-principal.sh                   # all tools
-bash react-native-principal/install-react-native-principal.sh --target claude   # Claude only
-bash react-native-principal/install-react-native-principal.sh --target cursor   # Cursor only
-bash react-native-principal/install-react-native-principal.sh --target opencode # opencode only
+bash react-native-principal/install-react-native-principal.sh                      # all tools
+bash react-native-principal/install-react-native-principal.sh --target claude      # Claude only
+bash react-native-principal/install-react-native-principal.sh --target cursor      # Cursor only
+bash react-native-principal/install-react-native-principal.sh --target opencode    # opencode only
+bash react-native-principal/install-react-native-principal.sh --target antigravity # Antigravity plugin only
 ```
 
 Idempotent — safe to run multiple times. Restart your AI tool after installation for hooks to take effect. To update an existing install, see [Update the toolkit](#update-the-toolkit).
@@ -163,12 +164,12 @@ Agents inherit the session model. Claude Code and Cursor install every agent as 
 
 ### Target support
 
-| Capability | Claude Code | Cursor | opencode |
-|------------|-------------|--------|---------|
-| Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skills/` |
-| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` (symlinks) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) |
-| Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` |
-| Hook | `UserPromptSubmit` | `sessionStart` | `chat.message` plugin |
+| Capability | Claude Code | Cursor | opencode | Antigravity (Plugin) |
+|---|---|---|---|---|
+| Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skills/` | `~/.gemini/config/plugins/react-native-principal/skills/` |
+| Agents (4) | `~/.claude/agents/` | `~/.cursor/agents/` (symlinks) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) | `~/.gemini/config/plugins/react-native-principal/agents/` (native tools) |
+| Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` | Exposed as `/rn*` plugin skills (`skills/rn*/SKILL.md`) |
+| Hook | `UserPromptSubmit` | `sessionStart` | `chat.message` plugin | `PreInvocation` (`hooks.json`) |
 
 ### Update the toolkit
 

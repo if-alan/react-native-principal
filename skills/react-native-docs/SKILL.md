@@ -87,7 +87,7 @@ If `origin/<branch>` is already present locally, `--read` and `--write` check th
 On `mode=unconfigured` or `mode=missing`, ask which folder should hold React Native docs on this machine. Do not invent a default. After he answers, run the installer so the config file and the tool's write permission are set together:
 
 ```bash
-bash <installer> --docs-root "<absolute-path>" --target <claude|cursor|opencode>
+bash <installer> --docs-root "<absolute-path>" --target <claude|cursor|opencode|antigravity>
 ```
 
 Find the installer from this skill. If the skill directory is a symlink, resolve it (`readlink`; if the target is relative, join it to the symlink's parent). The installer is `../../install-react-native-principal.sh` from the real skill directory. Pass `--target` for the tool you are running in. If you cannot find the installer, print that command and ask Abu Faruq to run it. Then run the script again.

@@ -1,17 +1,19 @@
 #!/bin/bash
-# Install the Principal React Native Engineer toolkit for Claude Code, Cursor, and opencode.
-# Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|all] [--docs-root <path>]
+# Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, and Antigravity.
+# Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|antigravity|all] [--docs-root <path>]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
 #   Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher
 #   Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar
-#   Hook:     detect-rn-context (UserPromptSubmit / sessionStart / chat.message)
+#   Hook:     detect-rn-context (UserPromptSubmit / sessionStart / chat.message / PreInvocation)
 #
 # Strategy:
 #   Claude + Cursor — symlinks (source of truth stays in this repo)
 #   opencode        — copies with rewritten frontmatter (mode: subagent for agents)
+#   Antigravity     — plugin bundle (~/.gemini/config/plugins/react-native-principal) with symlinked skills,
+#                     slash-command skills, native-tool agent frontmatter, and PreInvocation hook
 
 set -e
 
@@ -20,7 +22,11 @@ DOCS_ROOT_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --target=*) TARGET="${1#*=}" ;;
-        --target)   shift; TARGET="$1" ;;
+        --target)
+            shift
+            [ -n "${1:-}" ] || { echo "--target requires a value" >&2; exit 1; }
+            TARGET="$1"
+            ;;
         --docs-root=*) DOCS_ROOT_ARG="${1#*=}" ;;
         --docs-root)
             shift
@@ -30,17 +36,38 @@ while [ $# -gt 0 ]; do
                 exit 1
             fi
             ;;
-        *) echo "Unknown option: $1 (use --target claude|cursor|opencode|all and optional --docs-root <path>)" >&2; exit 1 ;;
+        -h|--help)
+            echo "Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|antigravity|all] [--docs-root <path>]"
+            exit 0
+            ;;
+        *) echo "Unknown option: $1 (use --target claude|cursor|opencode|antigravity|all and optional --docs-root <path>)" >&2; exit 1 ;;
     esac
     shift
 done
 
-case "$TARGET" in
-    claude|cursor|opencode|all) ;;
-    *) echo "Invalid --target '$TARGET' (use claude|cursor|opencode|all)" >&2; exit 1 ;;
-esac
+validate_target() {
+    local item
+    IFS=',' read -ra _targets <<< "$TARGET"
+    for item in "${_targets[@]}"; do
+        case "$item" in
+            claude|cursor|opencode|antigravity|all) ;;
+            *) echo "Invalid --target '$TARGET' (use claude|cursor|opencode|antigravity|all)" >&2; exit 1 ;;
+        esac
+    done
+}
+validate_target
 
-has_target() { [ "$TARGET" = "all" ] || [[ "$TARGET" == *"$1"* ]]; }
+has_target() {
+    local needle="$1"
+    local item
+    IFS=',' read -ra _tlist <<< "$TARGET"
+    for item in "${_tlist[@]}"; do
+        if [ "$item" = "all" ] || [ "$item" = "$needle" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -338,6 +365,98 @@ PLUGIN_EOF
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Antigravity — plugin (~/.gemini/config/plugins/react-native-principal)
+# ──────────────────────────────────────────────────────────────────────────────
+install_antigravity() {
+    local PLUGIN_DIR="$HOME/.gemini/config/plugins/react-native-principal"
+
+    echo "==> [antigravity] Installing plugin at $PLUGIN_DIR..."
+    mkdir -p "$PLUGIN_DIR/skills" "$PLUGIN_DIR/agents" "$PLUGIN_DIR/hooks"
+
+    cat > "$PLUGIN_DIR/plugin.json" << 'PLUGIN_EOF'
+{
+  "name": "react-native-principal",
+  "displayName": "Principal React Native Engineer",
+  "version": "1.0.0",
+  "description": "Principal-level React Native / Expo engineering: triage-first workflow, architecture standards, external branch-aware docs, scaffolding, and stack radar.",
+  "suggestedPrompts": [
+    "Triage this React Native feature change before implementing",
+    "Analyze and document this Expo / React Native project",
+    "Scaffold a new React Native screen following project structure"
+  ]
+}
+PLUGIN_EOF
+
+    echo "==> [antigravity] Installing skills..."
+    for skill in react-native-standards react-native-triage react-native-docs; do
+        echo "    → $PLUGIN_DIR/skills/$skill"
+        ensure_symlink "$SCRIPT_DIR/skills/$skill" "$PLUGIN_DIR/skills/$skill" "      "
+    done
+
+    echo "==> [antigravity] Exposing slash commands as skills..."
+    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+        echo "    → $PLUGIN_DIR/skills/$cmd/SKILL.md"
+        ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$PLUGIN_DIR/skills/$cmd/SKILL.md" "      "
+    done
+
+    echo "==> [antigravity] Installing agents..."
+    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+        local SRC="$SCRIPT_DIR/agents/$agent.md"
+        local DEST="$PLUGIN_DIR/agents/$agent.md"
+        local DESC=""
+        local MAIN_AGENT="false"
+        local SUBAGENT="true"
+        local READONLY_LINE=""
+        local TOOLS=""
+        DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
+        case "$agent" in
+            rn-principal)
+                MAIN_AGENT="true"
+                TOOLS="[read_file, edit_file, write_file, run_command, manage_task, search_web, invoke_subagent, manage_subagents, send_message, ask_question]"
+                ;;
+            rn-codebase-analyzer|rn-standards-critic)
+                READONLY_LINE=$'readonly: true\n'
+                TOOLS="[read_file, run_command]"
+                ;;
+            rn-radar-researcher)
+                READONLY_LINE=$'readonly: true\n'
+                TOOLS="[read_file, run_command, search_web]"
+                ;;
+        esac
+        if [ -L "$DEST" ]; then
+            rm "$DEST"
+        fi
+        {
+            printf -- '---\nname: %s\ndescription: %s\nsubagent: %s\nmainAgent: %s\n' "$agent" "$DESC" "$SUBAGENT" "$MAIN_AGENT"
+            if [ -n "$READONLY_LINE" ]; then
+                printf '%s' "$READONLY_LINE"
+            fi
+            printf 'tools: %s\n---\n\n' "$TOOLS"
+            body_of "$SRC"
+        } > "$DEST"
+        echo "    Written: $DEST (mainAgent: $MAIN_AGENT)"
+    done
+
+    echo "==> [antigravity] Installing PreInvocation hook..."
+    cp "$SCRIPT_DIR/hooks/detect-rn-context.sh" "$PLUGIN_DIR/hooks/detect-rn-context.sh"
+    chmod +x "$PLUGIN_DIR/hooks/detect-rn-context.sh"
+    cat > "$PLUGIN_DIR/hooks.json" << 'HOOKS_EOF'
+{
+  "detect-rn-context": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./hooks/detect-rn-context.sh --antigravity",
+        "timeout": 5
+      }
+    ]
+  }
+}
+HOOKS_EOF
+    echo "    Done: $PLUGIN_DIR/hooks.json"
+}
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Cross-agent skill directories
 # ──────────────────────────────────────────────────────────────────────────────
 install_cross_agent_skills() {
@@ -490,6 +609,10 @@ apply_docs_permissions() {
             echo "  $path"
         fi
     fi
+
+    if has_target antigravity; then
+        echo "    Antigravity: grant access to $path when prompted (or add to Permission Grants in Settings)."
+    fi
 }
 
 configure_docs_root() {
@@ -540,9 +663,10 @@ configure_docs_root() {
 # ──────────────────────────────────────────────────────────────────────────────
 # Run
 # ──────────────────────────────────────────────────────────────────────────────
-has_target claude   && install_claude
-has_target cursor   && install_cursor
-has_target opencode && install_opencode
+has_target claude      && install_claude
+has_target cursor      && install_cursor
+has_target opencode    && install_opencode
+has_target antigravity && install_antigravity
 
 # Cross-agent skills installed for claude and cursor targets
 if has_target claude || has_target cursor; then
@@ -561,7 +685,7 @@ echo "  Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standard
 echo "  Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar"
 echo "  Hook:     detect-rn-context (auto-injects when working on RN projects)"
 echo ""
-echo "Restart Claude Code / Cursor / opencode to activate hooks and commands."
+echo "Restart Claude Code / Cursor / opencode / Antigravity to activate hooks and commands."
 echo ""
 echo "Quick start:"
 echo "  In a React Native project:"

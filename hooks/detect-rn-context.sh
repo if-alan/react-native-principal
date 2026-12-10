@@ -2,31 +2,27 @@
 # detect-rn-context.sh — injects React Native context into AI prompts.
 #
 # Behaviours:
-#   1. Claude: if the prompt is about React Native / Expo, or the working
-#      directory is an RN project, inject a reminder to load react-native-standards
-#      and run /rn-triage before writing code.
+#   1. Claude / Antigravity: if the prompt is about React Native / Expo, or the
+#      working directory is an RN project, inject a reminder to load
+#      react-native-standards and run /rn-triage before writing code.
 #      Cursor sessionStart: inject when the workspace is an RN project. There is
 #      no prompt yet, so keyword matching does not run.
 #   2. If the stack radar is stale (older than review_interval_days), append a
 #      nudge to run /rn-radar.
 #
 # Output dialects:
-#   (default)  Claude Code UserPromptSubmit — hookSpecificOutput JSON
-#   --json     Cursor sessionStart          — {"additional_context": "..."}
-#   --text     opencode chat.message plugin — plain text on stdout
+#   (default)     Claude Code UserPromptSubmit — hookSpecificOutput JSON
+#   --json        Cursor sessionStart          — {"additional_context": "..."}
+#   --text        opencode chat.message plugin — plain text on stdout
+#   --antigravity Antigravity PreInvocation    — PreInvocationHookResult JSON
 #
-# Cursor user hooks run with cwd ~/.cursor, so sessionStart also checks
-# workspace_roots from the hook payload (jq required for that field).
+# Cursor user hooks run with cwd ~/.cursor, and Antigravity hooks run with cwd
+# set to the plugin folder, so both inspect workspace paths from the payload.
 #
 # Kill switch: export RN_AGENT_DISABLED=1
 # Idempotent: safe to run multiple times.
 
 set -euo pipefail
-
-# ── Kill switch ──────────────────────────────────────────────────────────────
-if [ "${RN_AGENT_DISABLED:-0}" = "1" ]; then
-    exit 0
-fi
 
 # ── Dialect ──────────────────────────────────────────────────────────────────
 DIALECT="claude"
@@ -34,12 +30,27 @@ if [ "${1:-}" = "--json" ]; then
     DIALECT="cursor"
 elif [ "${1:-}" = "--text" ]; then
     DIALECT="opencode"
+elif [ "${1:-}" = "--antigravity" ]; then
+    DIALECT="antigravity"
 fi
 
-# ── Read prompt from stdin (Claude/Cursor/opencode all send JSON on stdin) ───
+noop_exit() {
+    if [ "$DIALECT" = "antigravity" ]; then
+        echo '{}'
+    fi
+    exit 0
+}
+
+# ── Kill switch ──────────────────────────────────────────────────────────────
+if [ "${RN_AGENT_DISABLED:-0}" = "1" ]; then
+    noop_exit
+fi
+
+# ── Read prompt from stdin ───────────────────────────────────────────────────
 PROMPT=""
 INPUT=""
 HOOK_EVENT=""
+CWD_VAL=""
 if [ -t 0 ]; then
     # No stdin (called directly for testing)
     PROMPT="${2:-}"
@@ -47,11 +58,22 @@ else
     INPUT=$(cat)
     # Claude: {"prompt": "..."}
     # Cursor: {"prompt": "...", "hook_event_name": "sessionStart", "workspace_roots": [...]}
+    # Antigravity: {"invocationNum": 0, "lastUserInput": "...", "cwd": "...", "workspacePaths": [...]}
     # opencode: {"message": "..."}
     if command -v jq &>/dev/null; then
-        PROMPT=$(printf '%s' "$INPUT" | jq -r '.prompt // .userMessage // .message // ""' 2>/dev/null || true)
+        if [ "$DIALECT" = "antigravity" ]; then
+            INV_NUM=$(printf '%s' "$INPUT" | jq -r '.invocationNum // 0' 2>/dev/null || echo "0")
+            if [ "$INV_NUM" != "0" ]; then
+                noop_exit
+            fi
+        fi
+        PROMPT=$(printf '%s' "$INPUT" | jq -r '.lastUserInput // .prompt // .userMessage // .message // ""' 2>/dev/null || true)
         HOOK_EVENT=$(printf '%s' "$INPUT" | jq -r '.hook_event_name // ""' 2>/dev/null || true)
+        CWD_VAL=$(printf '%s' "$INPUT" | jq -r '.cwd // ""' 2>/dev/null || true)
     else
+        if [ "$DIALECT" = "antigravity" ]; then
+            noop_exit
+        fi
         # Fallback: grep for common patterns
         PROMPT=$(printf '%s' "$INPUT" | grep -o '"prompt":"[^"]*"' | cut -d'"' -f4 || true)
         HOOK_EVENT=$(printf '%s' "$INPUT" | grep -o '"hook_event_name":"[^"]*"' | cut -d'"' -f4 || true)
@@ -66,11 +88,11 @@ fi
 
 # ── Skip slash commands and very short prompts (per-prompt hooks only) ───────
 if [ "$SESSION_START" = false ]; then
-    if echo "$PROMPT" | grep -qE '^/[a-zA-Z]'; then
-        exit 0
+    if printf '%s' "$PROMPT" | grep -qE '^/[a-zA-Z]'; then
+        noop_exit
     fi
     if [ "${#PROMPT}" -lt 10 ]; then
-        exit 0
+        noop_exit
     fi
 fi
 
@@ -86,29 +108,33 @@ package_is_rn() {
 # Keyword match in prompt. sessionStart has no prompt yet.
 if [ "$SESSION_START" = false ]; then
     RN_KEYWORDS='react.native|expo|metro|hermes|eas build|eas update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist'
-    if echo "$PROMPT" | grep -qiE "$RN_KEYWORDS"; then
+    if printf '%s' "$PROMPT" | grep -qiE "$RN_KEYWORDS"; then
         IS_RN_PROMPT=true
     fi
 fi
 
-# Working directory, then each workspace root from the hook payload.
+# Project root detection: Antigravity hook cwd is the plugin dir, so prefer payload cwd/workspacePaths.
 RN_ROOT=""
-if package_is_rn "."; then
+if [ "$DIALECT" != "antigravity" ] && package_is_rn "."; then
     IS_RN_PROJECT=true
     RN_ROOT="$(pwd)"
+elif [ -n "$CWD_VAL" ] && package_is_rn "$CWD_VAL"; then
+    IS_RN_PROJECT=true
+    RN_ROOT="$CWD_VAL"
 elif [ -n "$INPUT" ] && command -v jq &>/dev/null; then
     while IFS= read -r root; do
+        [ -n "$root" ] || continue
         if package_is_rn "$root"; then
             IS_RN_PROJECT=true
             RN_ROOT="$root"
             break
         fi
-    done < <(printf '%s' "$INPUT" | jq -r '.workspace_roots[]? // empty' 2>/dev/null || true)
+    done < <(printf '%s' "$INPUT" | jq -r '(.workspacePaths // .workspace_roots // [])[]? // empty' 2>/dev/null || true)
 fi
 
 # No signal — exit cleanly
 if [ "$IS_RN_PROMPT" = "false" ] && [ "$IS_RN_PROJECT" = "false" ]; then
-    exit 0
+    noop_exit
 fi
 
 # ── Build the context message ─────────────────────────────────────────────────
@@ -125,6 +151,7 @@ if [ -n "$RN_ROOT" ]; then
     DOCS_SCRIPT=""
     for candidate in \
         "$(dirname "$0")/../skills/react-native-docs/scripts/rn-docs-dir.sh" \
+        "$HOME/.gemini/config/plugins/react-native-principal/skills/react-native-docs/scripts/rn-docs-dir.sh" \
         "$HOME/.claude/skills/react-native-docs/scripts/rn-docs-dir.sh" \
         "$HOME/.cursor/skills/react-native-docs/scripts/rn-docs-dir.sh" \
         "$HOME/.agents/skills/react-native-docs/scripts/rn-docs-dir.sh" \
@@ -191,7 +218,9 @@ CONTEXT_LINES+=("$DOCS_LINE_5")
 RADAR_FILE=""
 # Search for the stack-radar from common install locations
 for candidate in \
+    "$(dirname "$0")/../skills/react-native-standards/references/stack-radar.md" \
     "$(dirname "$0")/../../react-native-principal/skills/react-native-standards/references/stack-radar.md" \
+    "$HOME/.gemini/config/plugins/react-native-principal/skills/react-native-standards/references/stack-radar.md" \
     "$HOME/.claude/skills/react-native-standards/references/stack-radar.md" \
     "$HOME/.cursor/skills/react-native-standards/references/stack-radar.md" \
     "$HOME/.cursor/skills-cursor/react-native-standards/references/stack-radar.md"; do
@@ -204,11 +233,9 @@ done
 if [ -n "$RADAR_FILE" ]; then
     LAST_REVIEWED=""
     INTERVAL=90
-    if command -v grep &>/dev/null; then
-        LAST_REVIEWED=$(grep 'last_reviewed:' "$RADAR_FILE" | head -1 | sed 's/.*last_reviewed:[[:space:]]*//' | tr -d '"' | tr -d "'" | xargs)
-        INTERVAL=$(grep 'review_interval_days:' "$RADAR_FILE" | head -1 | sed 's/.*review_interval_days:[[:space:]]*//' | tr -d '"' | tr -d "'" | xargs)
-        INTERVAL=${INTERVAL:-90}
-    fi
+    LAST_REVIEWED=$(awk '/last_reviewed:/{sub(/.*last_reviewed:[[:space:]]*/, ""); gsub(/["'\'']/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit}' "$RADAR_FILE" || true)
+    INTERVAL=$(awk '/review_interval_days:/{sub(/.*review_interval_days:[[:space:]]*/, ""); gsub(/["'\'']/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit}' "$RADAR_FILE" || true)
+    INTERVAL=${INTERVAL:-90}
 
     if [ -n "$LAST_REVIEWED" ]; then
         # Calculate days since last review
@@ -227,6 +254,12 @@ fi
 MSG=$(printf '%s\n' "${CONTEXT_LINES[@]}")
 
 case "$DIALECT" in
+    antigravity)
+        jq -n --arg msg "$MSG" '{
+            "injectSteps": [{"systemMessage": {"systemMessage": $msg}}],
+            "terminationBehavior": ""
+        }'
+        ;;
     cursor)
         # Cursor sessionStart: {"additional_context": "..."}
         if command -v jq &>/dev/null; then
