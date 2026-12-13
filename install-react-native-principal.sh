@@ -1,6 +1,7 @@
 #!/bin/bash
-# Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, and Antigravity.
-# Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|antigravity|all] [--docs-root <path>]
+# Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
+# and Claude Desktop upload zips.
+# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|all] [--docs-root <path>]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # What it installs:
@@ -14,6 +15,8 @@
 #   opencode        — copies with rewritten frontmatter (mode: subagent for agents)
 #   Antigravity     — plugin bundle (~/.gemini/config/plugins/react-native-principal) with symlinked skills,
 #                     slash-command skills, native-tool agent frontmatter, and PreInvocation hook
+#   Claude Desktop  — upload zips in ~/.claude-desktop-uploads/ (<name>/SKILL.md). Agents and the
+#                     context hook are skipped (Desktop has no sub-agents or hooks).
 
 set -e
 
@@ -37,10 +40,10 @@ while [ $# -gt 0 ]; do
             fi
             ;;
         -h|--help)
-            echo "Usage: bash install-react-native-principal.sh [--target claude|cursor|opencode|antigravity|all] [--docs-root <path>]"
+            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|all] [--docs-root <path>]"
             exit 0
             ;;
-        *) echo "Unknown option: $1 (use --target claude|cursor|opencode|antigravity|all and optional --docs-root <path>)" >&2; exit 1 ;;
+        *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|all and optional --docs-root <path>)" >&2; exit 1 ;;
     esac
     shift
 done
@@ -50,8 +53,8 @@ validate_target() {
     IFS=',' read -ra _targets <<< "$TARGET"
     for item in "${_targets[@]}"; do
         case "$item" in
-            claude|cursor|opencode|antigravity|all) ;;
-            *) echo "Invalid --target '$TARGET' (use claude|cursor|opencode|antigravity|all)" >&2; exit 1 ;;
+            claude|claude-desktop|cursor|opencode|antigravity|all) ;;
+            *) echo "Invalid --target '$TARGET' (use claude|claude-desktop|cursor|opencode|antigravity|all)" >&2; exit 1 ;;
         esac
     done
 }
@@ -119,6 +122,58 @@ body_of() {
     awk 'NR==1 && $0=="---" {infm=1; next}
          infm==1            { if ($0=="---") infm=2; next }
          {print}' "$1"
+}
+
+# Claude Desktop rejects a zip whose root is SKILL.md. The skill folder must be the
+# top entry (<name>/SKILL.md). Skip rewrite when extracted files match.
+# (Duplicated from skills/install-skills.sh on purpose — each folder stays self-contained.)
+CLAUDE_DESKTOP_UPLOADS_DIR="$HOME/.claude-desktop-uploads"
+
+write_claude_desktop_skill_zip() {
+    local name="$1"
+    local source_dir="$2"
+    local dest="$CLAUDE_DESKTOP_UPLOADS_DIR/$name.zip"
+    local base
+    base="$(basename "$source_dir")"
+    if [ "$base" != "$name" ]; then
+        echo "      ERROR: skill directory '$base' must be named '$name' (Claude requires the folder name to match SKILL.md)." >&2
+        exit 1
+    fi
+    if ! command -v zip >/dev/null 2>&1; then
+        echo "      WARNING: zip is missing. Zip the folder '$name' from its parent so the archive contains $name/SKILL.md."
+        echo "      Source folder: $source_dir"
+        return 0
+    fi
+    mkdir -p "$CLAUDE_DESKTOP_UPLOADS_DIR"
+    local tmp="${dest}.tmp-${STAMP}"
+    rm -f "$tmp"
+    (
+        cd "$(dirname "$source_dir")" || exit 1
+        zip -qr -X "$tmp" "$name" -x '*.DS_Store' -x '*/.DS_Store' -x '__MACOSX/*' -x '*/__MACOSX/*'
+    )
+    if [ -f "$dest" ]; then
+        local extracted
+        extracted="$(mktemp -d "${TMPDIR:-/tmp}/claude-desktop-zip.XXXXXX")"
+        if unzip -q "$dest" -d "$extracted" \
+            && diff -rq -x '.DS_Store' -x '__MACOSX' "$source_dir" "$extracted/$name" >/dev/null 2>&1; then
+            rm -rf "$extracted"
+            rm -f "$tmp"
+            echo "      Upload zip already matches, skipping → $dest"
+            return 0
+        fi
+        rm -rf "$extracted"
+    fi
+    mv "$tmp" "$dest"
+    echo "      Upload zip → $dest"
+}
+
+write_command_skill_zip() {
+    local cmd="$1"
+    local stage="$2"
+    mkdir -p "$stage/$cmd"
+    cp "$SCRIPT_DIR/commands/$cmd.md" "$stage/$cmd/SKILL.md"
+    echo "    → $CLAUDE_DESKTOP_UPLOADS_DIR/$cmd.zip"
+    write_claude_desktop_skill_zip "$cmd" "$stage/$cmd"
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -661,12 +716,37 @@ configure_docs_root() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Claude Desktop — upload zips only (no agents, no hook)
+# ──────────────────────────────────────────────────────────────────────────────
+install_claude_desktop() {
+    local skill cmd stage
+    stage="$(mktemp -d "${TMPDIR:-/tmp}/claude-desktop-rn.XXXXXX")"
+
+    echo "==> [claude-desktop] Packaging skills for upload..."
+    echo "    Agents and detect-rn-context are not uploaded (Desktop has no sub-agents or hooks)."
+
+    for skill in react-native-standards react-native-triage react-native-docs; do
+        echo "    → $CLAUDE_DESKTOP_UPLOADS_DIR/$skill.zip"
+        write_claude_desktop_skill_zip "$skill" "$SCRIPT_DIR/skills/$skill"
+    done
+
+    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+        write_command_skill_zip "$cmd" "$stage"
+    done
+
+    rm -rf "$stage"
+    echo "    Upload each zip via Customize → Skills → Add → Upload skill."
+    echo "    If the sidebar says Plugins, use Upload skill there. The archive root must be <name>/SKILL.md."
+}
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Run
 # ──────────────────────────────────────────────────────────────────────────────
-has_target claude      && install_claude
-has_target cursor      && install_cursor
-has_target opencode    && install_opencode
-has_target antigravity && install_antigravity
+has_target claude          && install_claude
+has_target claude-desktop  && install_claude_desktop
+has_target cursor          && install_cursor
+has_target opencode        && install_opencode
+has_target antigravity     && install_antigravity
 
 # Cross-agent skills installed for claude and cursor targets
 if has_target claude || has_target cursor; then
@@ -686,6 +766,9 @@ echo "  Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar"
 echo "  Hook:     detect-rn-context (auto-injects when working on RN projects)"
 echo ""
 echo "Restart Claude Code / Cursor / opencode / Antigravity to activate hooks and commands."
+if has_target claude-desktop; then
+    echo "Claude Desktop does not load files on disk. Upload the zips in ~/.claude-desktop-uploads/."
+fi
 echo ""
 echo "Quick start:"
 echo "  In a React Native project:"
