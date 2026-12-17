@@ -193,6 +193,15 @@ An older Cursor install may have left the three workers as plain files. The next
 
 This updates the toolkit itself. To refresh the library versions it recommends, run `/rn-radar` (section 4).
 
+### Uninstall
+
+```bash
+bash react-native-principal/install-react-native-principal.sh --uninstall --dry-run   # preview
+bash react-native-principal/install-react-native-principal.sh --uninstall             # add --target to limit it to one tool
+```
+
+Only files that still match what the installer writes are removed, plus its hook entries (`settings.json` and `hooks.json` are backed up first; needs `jq`). Anything else is kept and listed. The saved docs folder path and its write permissions are removed too; the docs themselves are not touched.
+
 ### Where the docs go
 
 Agent docs are not committed to the app. Each machine has its own docs folder, chosen at install time. Nothing in this toolkit hard-codes that path.
