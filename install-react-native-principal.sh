@@ -1,7 +1,8 @@
 #!/bin/bash
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
-# and Claude Desktop upload zips.
-# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|all] [--docs-root <path>] [--uninstall [--dry-run]]
+# Codex, Gemini CLI, Gemini.app upload zips, and Claude Desktop upload zips.
+# Codex and Gemini get the skills and commands only (no sub-agents or hooks).
+# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--uninstall [--dry-run]]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # What it installs:
@@ -44,10 +45,10 @@ while [ $# -gt 0 ]; do
         --uninstall) UNINSTALL=true ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help)
-            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|all] [--docs-root <path>] [--uninstall [--dry-run]]"
+            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--uninstall [--dry-run]]"
             exit 0
             ;;
-        *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|all and optional --docs-root <path>)" >&2; exit 1 ;;
+        *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all and optional --docs-root <path>)" >&2; exit 1 ;;
     esac
     shift
 done
@@ -66,8 +67,8 @@ validate_target() {
     IFS=',' read -ra _targets <<< "$TARGET"
     for item in "${_targets[@]}"; do
         case "$item" in
-            claude|claude-desktop|cursor|opencode|antigravity|all) ;;
-            *) echo "Invalid --target '$TARGET' (use claude|claude-desktop|cursor|opencode|antigravity|all)" >&2; exit 1 ;;
+            claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all) ;;
+            *) echo "Invalid --target '$TARGET' (use claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all)" >&2; exit 1 ;;
         esac
     done
 }
@@ -101,6 +102,7 @@ UNINSTALL_HOOKS=(
 # The docs folder setting and its write permissions. The docs themselves are never touched.
 uninstall_extra() {
     local config docs_root dir
+    if has_target antigravity; then unlink_t3_antigravity_plugins; fi
     config="$(docs_config_file)"
     if uninstall_gone "$config"; then return 0; fi
     docs_root="$(sed -n '1p' "$config" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -122,6 +124,58 @@ uninstall_extra() {
     done
     uninstall_remove "$config"
     echo "    Docs in $docs_root are left untouched."
+}
+
+# T3 Code runs Antigravity with its own profile, which reads plugins only from <profile>/config/plugins.
+# Identical in every installer that writes Antigravity plugins.
+T3_AGY_PROFILES="$HOME/.t3/userdata/providers/antigravity"
+T3_AGY_PLUGINS_SRC="$HOME/.gemini/config/plugins"
+
+# Link each existing T3 Code profile's config/plugins to the shared plugin folder.
+# Only profiles that already have a config folder are touched. A real folder is never replaced.
+link_t3_antigravity_plugins() {
+    local profile config plugins
+    [ -d "$T3_AGY_PROFILES" ] || return 0
+    for profile in "$T3_AGY_PROFILES"/*/; do
+        config="${profile%/}/config"
+        [ -d "$config" ] || continue
+        plugins="$config/plugins"
+        if [ -L "$plugins" ] && [ "$(readlink "$plugins")" = "$T3_AGY_PLUGINS_SRC" ]; then
+            echo "    T3 Code profile already linked: $plugins"
+        elif [ -e "$plugins" ] || [ -L "$plugins" ]; then
+            echo "    WARNING: $plugins exists and does not link to $T3_AGY_PLUGINS_SRC. Left unchanged."
+        else
+            ln -s "$T3_AGY_PLUGINS_SRC" "$plugins"
+            echo "    Linked T3 Code profile plugins: $plugins → $T3_AGY_PLUGINS_SRC"
+        fi
+    done
+}
+
+# True while any plugin file is left in the shared folder. plugin.json manifests do not count:
+# the uninstall removes a manifest once its own plugin folder is empty.
+t3_plugins_in_use() {
+    local entry
+    while IFS= read -r entry; do
+        if ! uninstall_gone "$entry"; then return 0; fi
+    done < <(find "$T3_AGY_PLUGINS_SRC" ! -type d ! -name .DS_Store ! -name plugin.json 2>/dev/null)
+    return 1
+}
+
+# Uninstall pass only. Removes a T3 link that points at the shared folder, unless another
+# installed component still has plugin files there.
+unlink_t3_antigravity_plugins() {
+    local profile plugins
+    [ -d "$T3_AGY_PROFILES" ] || return 0
+    for profile in "$T3_AGY_PROFILES"/*/; do
+        plugins="${profile%/}/config/plugins"
+        if [ ! -L "$plugins" ] || [ "$(readlink "$plugins")" != "$T3_AGY_PLUGINS_SRC" ]; then continue; fi
+        if uninstall_gone "$plugins"; then continue; fi
+        if t3_plugins_in_use; then
+            uninstall_keep "$plugins" "other ai-kit plugins still use the shared plugin folder"
+        else
+            uninstall_remove "$plugins"
+        fi
+    done
 }
 
 # >>> uninstall helpers >>>
@@ -387,15 +441,18 @@ require_jq_warn() {
     return 0
 }
 
-# Idempotently create a symlink: source → target.
+# Idempotently symlink source → target. $3 = indent for output.
+# (Identical in every installer on purpose — each folder stays self-contained.)
 ensure_symlink() {
     local source="$1"
     local target="$2"
     local pad="${3:-}"
     local parent
     parent="$(dirname "$target")"
+
     mkdir -p "$parent"
 
+    # Already the correct symlink — skip.
     if [ -L "$target" ]; then
         local current
         current="$(readlink "$target")"
@@ -403,7 +460,7 @@ ensure_symlink() {
             echo "${pad}Already linked correctly, skipping."
             return 0
         fi
-        echo "${pad}Replacing stale symlink ($current → $source)."
+        echo "${pad}Replacing existing symlink ($current)."
         rm "$target"
     elif [ -e "$target" ]; then
         local backup="${target}.bak-${STAMP}"
@@ -412,7 +469,7 @@ ensure_symlink() {
     fi
 
     ln -s "$source" "$target"
-    echo "${pad}Linked $source → $target"
+    echo "${pad}Linked."
 }
 
 # Print a file's content minus its leading YAML frontmatter block.
@@ -1034,6 +1091,107 @@ install_claude_desktop() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Codex, Gemini CLI, Gemini.app: no sub-agents or hooks here, so each skill and command is
+# exposed as a prompt (Codex), a /<name> command (Gemini CLI), or an upload zip (Gemini.app).
+# Sub-agents and the context hook are not installed for these tools: the skill text runs inline.
+# ──────────────────────────────────────────────────────────────────────────────
+CODEX_PROMPTS_DIR="$HOME/.codex/prompts"
+GEMINI_COMMANDS_DIR="$HOME/.gemini/commands"
+GEMINI_APP_UPLOADS_DIR="$HOME/.gemini/gemini-app-uploads"
+
+# Codex: /prompts:<name>. $2 = source markdown file (a SKILL.md or a command .md).
+install_codex_prompt() {
+    local name="$1"
+    local source="$2"
+    local target="$CODEX_PROMPTS_DIR/$name.md"
+    echo "    → $target (use as /prompts:$name)"
+    ensure_symlink "$source" "$target" "      "
+}
+
+# Gemini CLI: /<name>, a TOML command that reads the source file. Same bytes as skills/install-skills.sh,
+# so the two installers never rewrite each other's file.
+install_gemini_command() {
+    local name="$1"
+    local source="$2"
+    local target="$GEMINI_COMMANDS_DIR/$name.toml"
+    local description tmp
+
+    description="$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$source")"
+    description="${description//\'/}"
+
+    mkdir -p "$GEMINI_COMMANDS_DIR"
+    tmp="${target}.tmp-${STAMP}"
+    printf 'description = %s\nprompt = """\nRead and follow %s and apply it to this task.\n"""\n' "'$description'" "$source" > "$tmp"
+
+    if [ -f "$target" ] && cmp -s "$tmp" "$target"; then
+        rm "$tmp"
+        echo "      Gemini command already up to date, skipping."
+        return 0
+    fi
+    if [ -e "$target" ] && [ ! -L "$target" ]; then
+        echo "      Backing up existing Gemini command → ${target}.bak-${STAMP}"
+        mv "$target" "${target}.bak-${STAMP}"
+    fi
+    mv "$tmp" "$target"
+    echo "      Generated Gemini command: $target (use as /$name)"
+}
+
+# Gemini.app: Customize → Skills → Create → Upload. The archive root must be SKILL.md.
+write_gemini_app_upload_zip() {
+    local name="$1"
+    local source_dir="$2"
+    local dest="$GEMINI_APP_UPLOADS_DIR/$name.zip"
+    local tmp
+    if ! command -v zip >/dev/null 2>&1; then
+        echo "      WARNING: zip is missing. Upload this folder instead: $source_dir"
+        return 0
+    fi
+    mkdir -p "$GEMINI_APP_UPLOADS_DIR"
+    tmp="${dest}.tmp-${STAMP}"
+    rm -f "$tmp"
+    (
+        cd "$source_dir" || exit 1
+        zip -qr -X "$tmp" . -x '*.DS_Store' -x '__MACOSX/*'
+    )
+    mv "$tmp" "$dest"
+    echo "      Upload zip → $dest"
+}
+
+# A slash command has no folder of its own: wrap it as <cmd>/SKILL.md first.
+write_gemini_app_command_zip() {
+    local cmd="$1"
+    local source="$2"
+    local stage
+    stage="$(mktemp -d "${TMPDIR:-/tmp}/gemini-app-cmd.XXXXXX")"
+    mkdir -p "$stage/$cmd"
+    cp "$source" "$stage/$cmd/SKILL.md"
+    write_gemini_app_upload_zip "$cmd" "$stage/$cmd"
+    rm -rf "$stage"
+}
+
+# Each item is "name|source". A SKILL.md source is a skill folder; anything else is a command.
+install_codex_gemini_items() {
+    local item name source
+    for item in "$@"; do
+        name="${item%%|*}"
+        source="${item#*|}"
+        if has_target codex; then
+            install_codex_prompt "$name" "$source"
+        fi
+        if has_target gemini; then
+            install_gemini_command "$name" "$source"
+        fi
+        if has_target gemini-app; then
+            if [ "$(basename "$source")" = "SKILL.md" ]; then
+                write_gemini_app_upload_zip "$name" "$(dirname "$source")"
+            else
+                write_gemini_app_command_zip "$name" "$source"
+            fi
+        fi
+    done
+}
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Run
 # ──────────────────────────────────────────────────────────────────────────────
 has_target claude          && install_claude
@@ -1041,6 +1199,24 @@ has_target claude-desktop  && install_claude_desktop
 has_target cursor          && install_cursor
 has_target opencode        && install_opencode
 has_target antigravity     && install_antigravity
+if has_target antigravity; then
+    echo "==> [antigravity] Linking T3 Code profiles to the plugin folder..."
+    link_t3_antigravity_plugins
+fi
+
+# Codex, Gemini CLI, Gemini.app: skills and commands only (no sub-agents, no hooks)
+if has_target codex || has_target gemini || has_target gemini-app; then
+    echo "==> [codex/gemini/gemini-app] Exposing skills and commands (no sub-agents or hooks)..."
+    install_codex_gemini_items \
+        "react-native-standards|$SCRIPT_DIR/skills/react-native-standards/SKILL.md" \
+        "react-native-triage|$SCRIPT_DIR/skills/react-native-triage/SKILL.md" \
+        "react-native-docs|$SCRIPT_DIR/skills/react-native-docs/SKILL.md" \
+        "rn|$SCRIPT_DIR/commands/rn.md" \
+        "rn-triage|$SCRIPT_DIR/commands/rn-triage.md" \
+        "rn-docs|$SCRIPT_DIR/commands/rn-docs.md" \
+        "rn-scaffold|$SCRIPT_DIR/commands/rn-scaffold.md" \
+        "rn-radar|$SCRIPT_DIR/commands/rn-radar.md"
+fi
 
 # Cross-agent skills installed for claude and cursor targets
 if has_target claude || has_target cursor; then
@@ -1062,6 +1238,15 @@ echo ""
 echo "Restart Claude Code / Cursor / opencode / Antigravity to activate hooks and commands."
 if has_target claude-desktop; then
     echo "Claude Desktop does not load files on disk. Upload the zips in ~/.claude-desktop-uploads/."
+fi
+if has_target codex; then
+    echo "Codex: prompts in ~/.codex/prompts/ (use /prompts:rn, /prompts:rn-triage, ...). No sub-agents or hooks."
+fi
+if has_target gemini; then
+    echo "Gemini CLI: commands in ~/.gemini/commands/ (use /rn, /rn-triage, ...). No sub-agents or hooks."
+fi
+if has_target gemini-app; then
+    echo "Gemini.app: upload each zip in ~/.gemini/gemini-app-uploads/ via Customize → Skills → Create → Upload."
 fi
 echo ""
 echo "Quick start:"
