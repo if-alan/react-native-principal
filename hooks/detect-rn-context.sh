@@ -223,8 +223,9 @@ EOF
                     DOCS_LINE_2="2. No docs repo yet for ${PROJECT_KEY}. If the app has other docs, offer once to create the standard set with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not create the repo. If he agrees, or the app has no other docs, ask before creating it."
                     DOCS_LINE_3=""
                 else
-                    DOCS_LINE_2="2. Docs branch ${DOCS_BRANCH} has no checkout to read yet. The agent will ask before creating it. Do not write agent docs into the app repo."
-                    DOCS_LINE_3=""
+                    # no-worktree, new-branch without a default worktree, missing-default,
+                    # no-default. --read resolves the first two. Keep the default line 3.
+                    DOCS_LINE_2="2. No docs checkout found yet for branch ${DOCS_BRANCH}. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read. It checks out docs that already exist, so do not ask first. If it fails, say so and do not assume docs exist. If docs_dir is empty, treat the standard set as absent. Do not write agent docs into the app repo."
                 fi
                 ;;
         esac
