@@ -199,24 +199,24 @@ The `rn-implement` zips also contain the triage standard and its references.
 
 ### Update the toolkit
 
-When this repo has new commits, pull them, run the installer again, and restart your AI tool. Pass the same `--target` you installed with; no flag means every target.
+This toolkit is its own Git repo, normally used as the submodule `agent/react-native-principal` of `ai-kit`. To get new commits, update `ai-kit`, run the installer again, and restart your AI tool. Pass the same `--target` you installed with; no flag means every target. Run from the `ai-kit` root:
 
 ```bash
 git pull
-bash react-native-principal/install-react-native-principal.sh   # add your --target
+git submodule update --init --recursive
+bash agent/react-native-principal/install-react-native-principal.sh   # add your --target
 ```
 
-`git pull` alone updates the symlinked files: skills, commands, and the Claude Code and Cursor agents. The hook script and everything opencode installs except the skills are copies; they change only when the installer runs.
+The two Git commands alone update the symlinked files: skills, commands, and the Claude Code and Cursor agents. The hook script and everything opencode installs except the skills are copies; they change only when the installer runs.
 
 An older Cursor install may have left the three workers as plain files. The next installer run backs those files up as `*.bak-<timestamp>` and replaces them with symlinks.
 
-- Commit or stash local changes before you pull. `/rn-radar` writes `stack-radar.md` inside this repo, and Git stops a pull that would overwrite an uncommitted change.
+- Commit or stash local changes before you update. `/rn-radar` writes `stack-radar.md` inside this repo, and Git stops an update that would overwrite an uncommitted change.
 - Make changes in this repo, not in the installed copies. Edits to a copy do not survive the next run.
 - `/rn-triage` is now `/rn-implement`. The installer removes the old command it installed, for the targets you pass, and keeps an `rn-triage` file of your own. The `react-native-triage` skill keeps its name. An uploaded `rn-triage` skill in Claude Desktop or Gemini.app has to be deleted there by hand.
 - If another update renames or removes an agent, command, or skill, the installer does not remove the old one. Delete it from the folders in [Target support](#target-support).
 - Re-running the installer keeps the docs folder already configured on this machine and prints it. Pass `--docs-root <path>` to point at a different folder. That does not move docs that are already written.
 - Agent docs are not in the app repo. If the update changed `skills/react-native-docs/`, run `/rn-docs --brownfield` in the app. It regenerates files marked `agent-owned` in the docs worktree and shows a diff before it changes any other file.
-- A submodule checkout that is not on a branch cannot `git pull`. Run `git submodule update --remote <path>` from the parent repo, then the installer.
 
 This updates the toolkit itself. To refresh the library versions it recommends, run `/rn-radar` (section 4).
 
