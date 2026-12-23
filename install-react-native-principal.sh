@@ -564,7 +564,7 @@ write_implement_skill_md() {
         cat << 'IMPL_FM_EOF'
 ---
 name: rn-implement
-description: "Full React Native / Expo change workflow (/rn-implement): triage gate, implementation, standards critic, memories and tech debt, optional code review. Includes the 7-step triage standard."
+description: "Full React Native / Expo change workflow (/rn-implement): triage gate, implementation, standards critic, memories and tech debt, optional code review. Use only when the user asks for this workflow or for triage before a change. Includes the 7-step triage standard."
 ---
 
 IMPL_FM_EOF
@@ -871,7 +871,7 @@ export const RnContextPlugin = async () => {
         if (!text || !RN_RE.test(text)) return
         output.parts.push({
           type: "text",
-          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-implement (or /rn) before implementing. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. If none of that set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs. Do not write agent docs into the app repo.",
+          text: "SYSTEM NOTE [Principal React Native Engineer]: Load skill react-native-standards. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. If none of that set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs. Do not write agent docs into the app repo.",
         })
       } catch {
         // never break the chat flow on hook failure
@@ -897,7 +897,7 @@ install_antigravity() {
   "name": "react-native-principal",
   "displayName": "Principal React Native Engineer",
   "version": "1.0.0",
-  "description": "Principal-level React Native / Expo engineering: triage-first workflow, architecture standards, external branch-aware docs, scaffolding, and stack radar.",
+  "description": "Principal-level React Native / Expo engineering: opt-in triage workflow, architecture standards, external branch-aware docs, scaffolding, and stack radar.",
   "suggestedPrompts": [
     "Triage this React Native feature change before implementing",
     "Analyze and document this Expo / React Native project",

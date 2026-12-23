@@ -157,7 +157,7 @@ Checks:
 
 Next steps:
   - Implement the TODOs inside each file.
-  - Run /rn-implement before implementing business logic.
+  - Optional: use /rn-implement for the business logic, for triage and a critic review.
   - Check the new screen on iOS and Android.   (screen or feature)
 ```
 

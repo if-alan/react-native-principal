@@ -1,6 +1,6 @@
 ---
 name: rn-implement
-description: Mandatory pre-implementation gate for React Native / Expo changes. Runs triage and implementation in sub-agents, establishes scope, checks memories, runs the repo's configured checks, invokes rn-standards-critic after implementation, and writes confirmed memories on request.
+description: Full workflow for a React Native / Expo change. Use only when the user asks for this workflow or for triage before a change. Runs triage and implementation in sub-agents, establishes scope, checks memories, runs the repo's configured checks, invokes rn-standards-critic after implementation, and writes confirmed memories on request.
 category: workflow
 usage: /rn-implement [--post-impl [--base <ref>]] [--docs-dir <path>] [description of the change]
 personas: [principal-rn-engineer]
@@ -10,7 +10,7 @@ personas: [principal-rn-engineer]
 
 ## Boundaries
 
-- Triage comes before any React Native edit, however small. Only `--post-impl` skips Step 2.
+- Inside this command, triage comes before any React Native edit, however small. Only `--post-impl` skips Step 2.
 - Implement `SCOPE_IN` and nothing else.
 - Write a `confirmed` memory only after the user approves it.
 - The only other commands this one runs are `/rn-docs`, when the user accepts the offer in Step 1, and `code-review` (Step 7), after the user answers `yes`. Stop after Step 9.

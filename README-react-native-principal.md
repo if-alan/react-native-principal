@@ -1,6 +1,6 @@
 # Principal React Native Engineer
 
-A self-contained toolkit that extends Claude Code, Cursor, opencode, and Antigravity (plus skill and command wrappers for Claude Desktop, Codex, and Gemini) with Principal-level React Native / Expo engineering capabilities. Covers architecture, documentation, triage, scaffolding, and stack-radar maintenance.
+A self-contained toolkit that extends Claude Code, Cursor, opencode, and Antigravity (plus skill and command wrappers for Claude Desktop, Codex, and Gemini) with Principal-level React Native / Expo engineering capabilities. Covers architecture, documentation, opt-in triage, scaffolding, and stack-radar maintenance.
 
 Install, then follow the path that matches your project.
 
@@ -33,10 +33,12 @@ flowchart TD
     describeApp --> scaffoldFeature["Run /rn-scaffold for the first feature"]
     hasCode -->|Yes| mapCode["Run /rn-docs, map the existing code"]
     mapCode --> reviewDocs["Review diffs, confirm memories"]
-    scaffoldFeature --> triage["Run /rn-implement for each change"]
-    reviewDocs --> triage
-    triage --> critic["Critic verdict, memories, tech debt"]
-    critic -->|"next ticket"| triage
+    scaffoldFeature --> change["Next change"]
+    reviewDocs --> change
+    change -->|"plain request"| direct["Agent implements it, runs repo checks"]
+    change -->|"you run /rn-implement"| workflow["Triage, implementation, critic verdict, memories, tech debt"]
+    direct -->|"next ticket"| change
+    workflow -->|"next ticket"| change
 ```
 
 ### Starting a new app
@@ -44,7 +46,7 @@ flowchart TD
 1. Create the app with the Expo starter (`npx create-expo-app@latest my-app`), then open that folder. `/rn-docs` stops when `package.json` does not list `react-native`.
 2. Run `/rn-docs --greenfield` and answer in 3 to 5 sentences: domain, primary users, and the main journeys. That writes `PRODUCT.md`, `STRUCTURE.md`, and `TECH.md` in the external docs repo (see [Where the docs go](#where-the-docs-go)).
 3. Run `/rn-scaffold feature auth`, then `/rn-scaffold screen Login --feature auth` and `/rn-scaffold hook useLogin --feature auth`. The default layout is feature-first. For a small app, pass `--arch layer-first`.
-4. Fill the TODOs with `/rn-implement "..."`. On a new app, triage is shorter because there is no existing code to map.
+4. Fill the TODOs with a plain request, or with `/rn-implement "..."` for the full workflow. On a new app, triage is shorter because there is no existing code to map.
 
 ### Working on an app that already has code
 
@@ -52,15 +54,17 @@ flowchart TD
 2. Run `/rn-docs --brownfield`. The agent scans docs and AI rules already in the repo and labels each ADOPT, EXTEND, CONFLICT, or MIGRATE. You decide any conflict. Analyzers then run in parallel, one per module, and the three app docs are written outside the app repo. Files a person or another tool already wrote are shown as a diff first.
 3. Confirm or reject each proposed memory. Then check `TECH_DEBT.md` and the Stack section of `TECH.md` in the docs worktree for frozen or deprecated dependencies.
 4. Optional: `/rn-docs --scope src/features/orders`, or `/rn-docs --scope orders` when the code is layer-first.
-5. For the first ticket, run `/rn-implement "<ticket>"`.
+5. For the first ticket, describe the change, or run `/rn-implement "<ticket>"` for the full workflow.
 
 Always pass the mode flag. Without one, `/rn-docs` guesses from the contents of `src/`, so an app whose code lives outside `src/` is treated as a new app. If you are not sure where to start, run `/rn` or `@rn-principal`.
 
 ## 3. Every change after that
 
-Each ticket is the same loop: `/rn-implement "<ticket>"`, the triage report, you confirm, implementation of `SCOPE_IN` only (built for the code that exists today) + the repo's own checks that must pass, an `rn-standards-critic` verdict (at most two runs per change), your answer per finding, then memories and tech debt. The next ticket starts the loop again.
+A plain request ("fix X", "add Y") is implemented directly: smallest focused diff, project standards and docs, the repo's real checks, no triage report or critic. The agent still asks before it adds a new mechanism.
 
-The agent stops and waits for your decision when:
+The full workflow is opt-in. Run `/rn-implement "<ticket>"` or ask for triage, and the ticket follows this loop: the triage report, you confirm, implementation of `SCOPE_IN` only (built for the code that exists today) + the repo's own checks that must pass, an `rn-standards-critic` verdict (at most two runs per change), your answer per finding, then memories and tech debt.
+
+In that workflow, the agent stops and waits for your decision when:
 
 - the triage report says `Ready to implement: NO`
 - the triage report says `Ready to implement: YES` and you answer `yes` or `adjust` to `Proceed with this scope?`
@@ -76,7 +80,7 @@ Code already written: `/rn-implement --post-impl`. New files: `/rn-scaffold`.
 - On a main branch (`develop`, `development`, `main`, `master`, or the `origin/HEAD` branch), the base is `HEAD`, so uncommitted changes and new files are reviewed.
 - On any other branch, the base is the nearest main branch. Use `--base <ref>` to choose it yourself, for example `--base development`, or `--base HEAD~1` to review the last commit.
 
-`/rn-implement` is the mandatory gate before any code change:
+What `/rn-implement` does when you run it:
 
 1. Classifies the request (bugfix / feature / refactor / migration / new project or module / docs-only)
 2. Establishes scope from the ticket — anything outside is `SCOPE_OUT`
@@ -100,7 +104,7 @@ Run `/rn-radar` every 90 days (the hook will remind you) to keep it current. Eve
 
 ## 5. How the orchestrator works
 
-`rn-principal` routes each request to one workflow. The workflow commands start the worker sub-agents, and the main session keeps every question to you. Only `rn-implementer` edits code; the other workers return results, and the orchestrator or the command writes the docs. You can also run `/rn-implement`, `/rn-docs`, `/rn-scaffold`, or `/rn-radar` directly.
+`rn-principal` implements a plain change request itself and routes everything else to one workflow. The workflow commands start the worker sub-agents, and the main session keeps every question to you. In `/rn-implement`, only `rn-implementer` edits code; the other workers return results, and the orchestrator or the command writes the docs. You can also run `/rn-implement`, `/rn-docs`, `/rn-scaffold`, or `/rn-radar` directly.
 
 `/rn-implement` runs triage and implementation in sub-agents. A tool with no sub-agents (Claude Desktop, Codex, Gemini) runs the same steps inline. Each worker starts with an empty context and reads the docs again, so a small change costs more tokens and time than it would inline.
 
@@ -111,8 +115,9 @@ flowchart TD
     you -.->|"RN prompt or RN workspace"| hook["detect-rn-context hook"]
     rnCmd --> principal["rn-principal orchestrator"]
     mention --> principal
-    hook -.->|"reminder"| principal
-    principal --> triageCmd["/rn-implement"]
+    hook -.->|"reminder"| context["Load react-native-standards, read project docs"]
+    principal -->|"plain change request"| direct["Implements directly"]
+    principal -->|"only when you ask"| triageCmd["/rn-implement"]
     principal --> docsCmd["/rn-docs"]
     principal --> scaffoldCmd["/rn-scaffold"]
     principal --> radarCmd["/rn-radar"]
@@ -128,7 +133,7 @@ flowchart TD
 
 | Agent | Role | Called by | Returns |
 |-------|------|-----------|---------|
-| `rn-principal` | Routes the request, enforces the gates, merges worker results, and writes files | `/rn`, `@rn-principal`, or the hook reminder | `ROUTED`, `IMPLEMENTED`, `DOCUMENTED`, or `BLOCKED` |
+| `rn-principal` | Implements plain change requests, routes the rest, enforces a workflow's gates, merges worker results, and writes files | `/rn` or `@rn-principal` | `ROUTED`, `IMPLEMENTED`, `DOCUMENTED`, or `BLOCKED` |
 | `rn-triage-analyzer` | Runs the triage gate, read-only | `/rn-implement` Step 2 | `READY`, `NEEDS_INPUT`, or `BLOCKED` |
 | `rn-implementer` | Edits code inside the approved scope and runs the repo's checks | `/rn-implement` Step 3 and each `fix` | `DONE`, `NEEDS_INPUT`, or `BLOCKED` |
 | `rn-codebase-analyzer` | Reads one module and returns YAML for its shape, flows, tech debt, and proposed memories | `/rn-docs`, one per module in parallel, or one agent with `--scope` | YAML |
@@ -139,8 +144,8 @@ flowchart TD
 
 | Command | What it does | Sub-agent | Skills it loads |
 |---------|--------------|-----------|-----------------|
-| `/rn` | Routes to one workflow | None | `rn-principal` rules |
-| `/rn-implement` | Gate before code, the repo's checks, critic verdict, then memories and tech debt. The loop is in section 3 | `rn-triage-analyzer`, `rn-implementer`, `rn-standards-critic` | `react-native-standards`, `react-native-triage`, `react-native-docs` |
+| `/rn` | Routes to one workflow, or implements a plain change request directly | None | `rn-principal` rules |
+| `/rn-implement` | Opt-in full workflow: triage gate before code, the repo's checks, critic verdict, then memories and tech debt. The loop is in section 3 | `rn-triage-analyzer`, `rn-implementer`, `rn-standards-critic` | `react-native-standards`, `react-native-triage`, `react-native-docs` |
 | `/rn-docs` | Writes the app docs outside the app repo, `FEATURE.md` with `--scope`, or merges a docs branch with `--merge` | `rn-codebase-analyzer` | `react-native-docs`, `react-native-standards` |
 | `/rn-scaffold` | Creates a feature, screen, hook, component, store slice, or API client | `rn-standards-critic` | `react-native-standards`, `react-native-triage` (steps 1–4) |
 | `/rn-radar` | Refreshes the stack radar and asks about each proposed change | `rn-radar-researcher` | Reads Working standard in `react-native-docs` when a project docs worktree exists. Researchers do not |
@@ -157,7 +162,7 @@ flowchart TD
 
 ### Hook
 
-`detect-rn-context` adds a reminder: act as `rn-principal`, run `/rn-implement`, implement `SCOPE_IN` only, and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If that set is absent and the app has other docs, the reminder says to offer once to create it. If you decline, those repo docs beat the skills for the session and the agent does not write a docs repo. If the docs folder is not set and the app has no other docs, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
+`detect-rn-context` adds a reminder to load `react-native-standards` and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. It does not start triage or `/rn-implement`. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If that set is absent and the app has other docs, the reminder says to offer once to create it. If you decline, those repo docs beat the skills for the session and the agent does not write a docs repo. If the docs folder is not set and the app has no other docs, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
 
 - **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder's `package.json` lists `react-native`.
 - **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is a React Native project. A chat opened outside a React Native workspace gets no reminder.

@@ -4,7 +4,7 @@
 # Behaviours:
 #   1. Claude / Antigravity: if the prompt is about React Native / Expo, or the
 #      working directory is an RN project, inject a reminder to load
-#      react-native-standards and run /rn-implement before writing code.
+#      react-native-standards and read the project docs.
 #      Cursor sessionStart: inject when the workspace is an RN project. There is
 #      no prompt yet, so keyword matching does not run.
 #   2. If the stack radar is stale (older than review_interval_days), append a
@@ -141,12 +141,10 @@ fi
 CONTEXT_LINES=()
 
 CONTEXT_LINES+=("SYSTEM NOTE [Principal React Native Engineer]:")
-CONTEXT_LINES+=("1. Act as agent rn-principal (orchestrator). Load skill react-native-standards.")
-CONTEXT_LINES+=("2. Run /rn-implement before implementing any change (or /rn to route).")
-CONTEXT_LINES+=("3. Only implement SCOPE_IN items from the triage report.")
+CONTEXT_LINES+=("1. Load skill react-native-standards.")
 # Docs live outside the app. Resolve only — this hook must not create worktrees.
-DOCS_LINE_4="4. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read. Do not write agent docs into the app repo."
-DOCS_LINE_5="5. Read whichever of {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md exist. They beat the skills. Missing files do not block. After you know which files you will touch, also read unit FEATURE.md and MEMORIES.md that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
+DOCS_LINE_2="2. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read. Do not write agent docs into the app repo."
+DOCS_LINE_3="3. Read whichever of {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md exist. They beat the skills. Missing files do not block. After you know which files you will touch, also read unit FEATURE.md and MEMORIES.md that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
 if [ -n "$RN_ROOT" ]; then
     DOCS_SCRIPT=""
     for candidate in \
@@ -163,7 +161,7 @@ if [ -n "$RN_ROOT" ]; then
         fi
     done
     if [ -z "$DOCS_SCRIPT" ]; then
-        DOCS_LINE_4="4. Could not find rn-docs-dir.sh. Do not assume agent docs live in the app repo."
+        DOCS_LINE_2="2. Could not find rn-docs-dir.sh. Do not assume agent docs live in the app repo."
     else
         DOCS_OUT="$(bash "$DOCS_SCRIPT" --project "$RN_ROOT" 2>/dev/null || true)"
         docs_kv() {
@@ -185,34 +183,34 @@ EOF
         PROJECT_KEY="$(docs_kv project_key)"
         case "$DOCS_MODE" in
             unconfigured|missing)
-                DOCS_LINE_4="4. Docs folder is not set. If the app has other docs and the standard set is absent, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session. Do not ask for a folder on that path."
-                DOCS_LINE_5="5. If he agrees, or the app has no other docs, ask for the docs folder before reading or writing docs. Do not write agent docs into the app repo."
+                DOCS_LINE_2="2. Docs folder is not set. If the app has other docs and the standard set is absent, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session. Do not ask for a folder on that path."
+                DOCS_LINE_3="3. If he agrees, or the app has no other docs, ask for the docs folder before reading or writing docs. Do not write agent docs into the app repo."
                 ;;
             not-git)
-                DOCS_LINE_4="4. This project is not a git checkout, so agent docs cannot follow a branch."
-                DOCS_LINE_5="5. Do not write agent docs into the app repo."
+                DOCS_LINE_2="2. This project is not a git checkout, so agent docs cannot follow a branch."
+                DOCS_LINE_3="3. Do not write agent docs into the app repo."
                 ;;
             detached)
-                DOCS_LINE_4="4. The project is in detached HEAD. Do not read or write agent docs until it is on a branch."
+                DOCS_LINE_2="2. The project is in detached HEAD. Do not read or write agent docs until it is on a branch."
                 ;;
             external)
                 if [ -n "$DOCS_DIR" ] && [ -n "$READING_FROM" ] && [ "$READING_FROM" != "$DOCS_BRANCH" ]; then
-                    DOCS_LINE_4="4. Docs branch ${DOCS_BRANCH} does not exist yet. Read whichever of these exist in ${DOCS_DIR} (branch ${READING_FROM}): PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, TECH_DEBT.md. They beat the skills. Confirmed memories there are ground truth until this branch gets its own docs. Missing files do not block."
-                    DOCS_LINE_5="5. After you know which files you will touch, also read units/ and flows/ FEATURE.md and MEMORIES.md in that worktree that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
+                    DOCS_LINE_2="2. Docs branch ${DOCS_BRANCH} does not exist yet. Read whichever of these exist in ${DOCS_DIR} (branch ${READING_FROM}): PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, TECH_DEBT.md. They beat the skills. Confirmed memories there are ground truth until this branch gets its own docs. Missing files do not block."
+                    DOCS_LINE_3="3. After you know which files you will touch, also read units/ and flows/ FEATURE.md and MEMORIES.md in that worktree that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
                 elif [ -n "$DOCS_DIR" ]; then
-                    DOCS_LINE_4="4. Docs branch ${DOCS_BRANCH}. Read whichever of these exist in ${DOCS_DIR}: PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, TECH_DEBT.md. They beat the skills. Confirmed memories are ground truth. Missing files do not block."
-                    DOCS_LINE_5="5. After you know which files you will touch, also read units/ and flows/ FEATURE.md and MEMORIES.md that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
+                    DOCS_LINE_2="2. Docs branch ${DOCS_BRANCH}. Read whichever of these exist in ${DOCS_DIR}: PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, TECH_DEBT.md. They beat the skills. Confirmed memories are ground truth. Missing files do not block."
+                    DOCS_LINE_3="3. After you know which files you will touch, also read units/ and flows/ FEATURE.md and MEMORIES.md that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
                 elif [ "$DOCS_STATE" = "no-repo" ]; then
-                    DOCS_LINE_4="4. No docs repo yet for ${PROJECT_KEY}. If the app has other docs, offer once to create the standard set with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not create the repo. If he agrees, or the app has no other docs, ask before creating it."
+                    DOCS_LINE_2="2. No docs repo yet for ${PROJECT_KEY}. If the app has other docs, offer once to create the standard set with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not create the repo. If he agrees, or the app has no other docs, ask before creating it."
                 else
-                    DOCS_LINE_4="4. Docs branch ${DOCS_BRANCH} has no checkout to read yet. The agent will ask before creating it. Do not write agent docs into the app repo."
+                    DOCS_LINE_2="2. Docs branch ${DOCS_BRANCH} has no checkout to read yet. The agent will ask before creating it. Do not write agent docs into the app repo."
                 fi
                 ;;
         esac
     fi
 fi
-CONTEXT_LINES+=("$DOCS_LINE_4")
-CONTEXT_LINES+=("$DOCS_LINE_5")
+CONTEXT_LINES+=("$DOCS_LINE_2")
+CONTEXT_LINES+=("$DOCS_LINE_3")
 
 # ── Stale radar nudge ─────────────────────────────────────────────────────────
 RADAR_FILE=""
@@ -244,7 +242,7 @@ if [ -n "$RADAR_FILE" ]; then
         if [ "$LAST_TS" != "0" ] && [ "$NOW_TS" -gt "$LAST_TS" ]; then
             DAYS_ELAPSED=$(( (NOW_TS - LAST_TS) / 86400 ))
             if [ "$DAYS_ELAPSED" -ge "$INTERVAL" ]; then
-                CONTEXT_LINES+=("6. Stack radar was last reviewed ${DAYS_ELAPSED} days ago (due every ${INTERVAL} days). Run /rn-radar to check for ecosystem updates.")
+                CONTEXT_LINES+=("4. Stack radar was last reviewed ${DAYS_ELAPSED} days ago (due every ${INTERVAL} days). Run /rn-radar to check for ecosystem updates.")
             fi
         fi
     fi

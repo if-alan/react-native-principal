@@ -1,17 +1,19 @@
 ---
 name: react-native-triage
-description: Mandatory pre-implementation gate for all React Native code changes. Classifies the request, establishes scope, maps the blast radius, applies the Scope Ceiling, Complexity Ceiling, and Quality Floor, and outputs SCOPE_IN / SCOPE_OUT / DEFERRED before any code is written. Always load this skill before implementing any RN task.
+description: Triage gate for a React Native / Expo code change. Classifies the request, establishes scope, maps the blast radius, applies the Scope Ceiling, Complexity Ceiling, and Quality Floor, and outputs SCOPE_IN / SCOPE_OUT / DEFERRED before any code is written. Use when the user asks for triage or scope, or when a workflow such as /rn-implement or /rn-scaffold calls it.
 ---
 
 # React Native Triage
 
-**Load this skill before writing or modifying any React Native code.** Triage is a gate, not an estimate. Output must be confirmed or adjusted before implementation begins.
+**Run triage when the user asks for triage or scope, or when a workflow such as `/rn-implement` or `/rn-scaffold` calls it.** When it runs, it is a gate, not an estimate: the output must be confirmed or adjusted before implementation begins.
 
 To run the full workflow (triage, implementation, critic, memories, optional code review), use `/rn-implement`. This skill alone stops after the triage report.
 
 Resolve the docs folder and follow the **Docs standard** below before this skill's steps.
 
 ## Docs standard
+
+This section also applies on its own, without the triage steps. Then ask any question it raises before the first edit.
 
 `react-native-docs/SKILL.md` defines where project docs live and how they bind: **Docs location**, **Working standard** (read set, **What wins**, **When the standard set is absent**), and **After writing**. Follow it. This section adds only what triage needs.
 
@@ -214,4 +216,4 @@ For every finding from the critic or `/code-review`, read `references/findings.m
 
 ## When this skill applies
 
-Load before any React Native code change. Greenfield projects follow a lighter version: Steps 1, 2, and 4 are required; Steps 3, 5, and 6 are abbreviated because there is no existing blast radius or memory.
+When the user asks for triage or scope, or when a workflow such as `/rn-implement` or `/rn-scaffold` calls it. Using the **Docs standard** alone does not start triage. Greenfield projects follow a lighter version: Steps 1, 2, and 4 are required; Steps 3, 5, and 6 are abbreviated because there is no existing blast radius or memory.
