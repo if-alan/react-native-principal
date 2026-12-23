@@ -67,7 +67,7 @@ Sources consulted: {comma-separated source URLs or names}
 
 | Item | Current | Found | Change type | Notes |
 |------|---------|-------|-------------|-------|
-| {library or pattern} | {current version or status} | {latest version or status} | no-change | version-update | breaking-change | deprecated | newly-frozen | new-entrant | {brief explanation; cite source} |
+| {library or pattern} | {current version or status} | {latest version or status} | no-change \| version-update \| breaking-change \| deprecated \| newly-frozen \| new-entrant | {brief explanation; cite source} |
 
 ### Proposed radar updates
 

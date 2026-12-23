@@ -139,8 +139,15 @@ Updated files:
   {docs_dir}/TECH.md Stack section if updated
 
 New frozen/deprecated items:
-  {list — these will be flagged by /rn-triage in future sessions}
+  {list — these will be flagged by /rn-implement in future sessions}
+
+Next steps:
+  - Run /rn-implement on any code that uses a newly deprecated or frozen item.   (if any new frozen/deprecated items)
+  - Review the Deferred changes and decide when to apply them.   (if Deferred > 0)
+  - Commit stack-radar.md in the toolkit repo.   (if Applied > 0)
 ```
+
+Show only the lines that apply. If nothing was applied and nothing was deferred, print `Next steps: none.`
 
 ---
 

@@ -4,7 +4,7 @@
 # Behaviours:
 #   1. Claude / Antigravity: if the prompt is about React Native / Expo, or the
 #      working directory is an RN project, inject a reminder to load
-#      react-native-standards and run /rn-triage before writing code.
+#      react-native-standards and run /rn-implement before writing code.
 #      Cursor sessionStart: inject when the workspace is an RN project. There is
 #      no prompt yet, so keyword matching does not run.
 #   2. If the stack radar is stale (older than review_interval_days), append a
@@ -142,7 +142,7 @@ CONTEXT_LINES=()
 
 CONTEXT_LINES+=("SYSTEM NOTE [Principal React Native Engineer]:")
 CONTEXT_LINES+=("1. Act as agent rn-principal (orchestrator). Load skill react-native-standards.")
-CONTEXT_LINES+=("2. Run /rn-triage before implementing any change (or /rn to route).")
+CONTEXT_LINES+=("2. Run /rn-implement before implementing any change (or /rn to route).")
 CONTEXT_LINES+=("3. Only implement SCOPE_IN items from the triage report.")
 # Docs live outside the app. Resolve only — this hook must not create worktrees.
 DOCS_LINE_4="4. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read. Do not write agent docs into the app repo."

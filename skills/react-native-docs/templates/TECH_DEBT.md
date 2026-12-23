@@ -1,15 +1,15 @@
 ---
 ownership: agent-owned
 last-updated: {{DATE}}
-updated-by: /rn-triage, /rn-docs
+updated-by: /rn-implement, /rn-docs
 ---
 
 # Tech Debt
 
-> Created lazily — do not author an empty copy. `/rn-triage` creates this file on the first DEFERRED item; `/rn-docs` writes it only when brownfield analysis finds gaps.
+> Created lazily — do not author an empty copy. `/rn-implement` creates this file on the first DEFERRED item; `/rn-docs` writes it only when brownfield analysis finds gaps.
 > This file lives at `{docs_dir}/TECH_DEBT.md` for the current project branch. There is one ledger per branch, not per unit.
 > Ids (`TD-NNNN`) are a sequence in this file on this branch. `/rn-docs --merge` gives a colliding source-branch row the next free id.
-> Entries are added automatically. Do not remove entries manually — resolve them via a ticket and mark `status: resolved`.
+> Entries are added automatically. Do not remove entries manually. `/rn-implement` moves a row to Resolved entries, with the same id, once a change fixed it.
 
 ## Active entries
 

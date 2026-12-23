@@ -1,14 +1,15 @@
 #!/bin/bash
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
 # Codex, Gemini CLI, Gemini.app upload zips, and Claude Desktop upload zips.
-# Codex and Gemini get the skills and commands only (no sub-agents or hooks).
+# Codex, Gemini CLI, and Gemini.app get the skills and commands only (no sub-agents or hooks).
 # Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--uninstall [--dry-run]]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
-#   Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher
-#   Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar
+#   Agents:   rn-principal (orchestrator), rn-triage-analyzer, rn-implementer, rn-codebase-analyzer,
+#             rn-standards-critic, rn-radar-researcher
+#   Commands: /rn, /rn-implement, /rn-docs, /rn-scaffold, /rn-radar
 #   Hook:     detect-rn-context (UserPromptSubmit / sessionStart / chat.message / PreInvocation)
 #
 # Strategy:
@@ -102,6 +103,7 @@ UNINSTALL_HOOKS=(
 # The docs folder setting and its write permissions. The docs themselves are never touched.
 uninstall_extra() {
     local config docs_root dir
+    uninstall_rn_triage_command
     if has_target antigravity; then unlink_t3_antigravity_plugins; fi
     config="$(docs_config_file)"
     if uninstall_gone "$config"; then return 0; fi
@@ -124,6 +126,79 @@ uninstall_extra() {
     done
     uninstall_remove "$config"
     echo "    Docs in $docs_root are left untouched."
+}
+
+# /rn-triage was the workflow command. It is now /rn-implement, and react-native-triage stays as the
+# gate-only skill. Prints the files an earlier install left for the selected targets, one per line:
+# a link into this folder, or a generated copy with the old command's markers. Anything else is the
+# user's own file and is reported on stderr, never listed.
+stale_rn_triage_files() {
+    local paths=() p
+    if has_target claude; then paths+=("$HOME/.claude/commands/rn-triage.md"); fi
+    if has_target cursor; then paths+=("$HOME/.cursor/commands/rn-triage.md"); fi
+    if has_target opencode; then paths+=("$HOME/.config/opencode/commands/rn-triage.md"); fi
+    if has_target antigravity; then
+        paths+=("$HOME/.gemini/config/plugins/react-native-principal/skills/rn-triage/SKILL.md")
+    fi
+    if has_target codex; then paths+=("$HOME/.codex/prompts/rn-triage.md"); fi
+    if has_target gemini; then paths+=("$HOME/.gemini/commands/rn-triage.toml"); fi
+    if has_target claude-desktop; then paths+=("$HOME/.claude-desktop-uploads/rn-triage.zip"); fi
+    if has_target gemini-app; then paths+=("$HOME/.gemini/gemini-app-uploads/rn-triage.zip"); fi
+    for p in ${paths[@]+"${paths[@]}"}; do
+        if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+        if is_our_rn_triage "$p"; then
+            printf '%s\n' "$p"
+        else
+            echo "    Kept: $p (not created by this installer)" >&2
+        fi
+    done
+}
+
+is_our_rn_triage() {
+    local source="$UNINSTALL_ROOT/commands/rn-triage.md"
+    if [ -L "$1" ]; then
+        [ "$(readlink "$1")" = "$source" ]
+        return
+    fi
+    [ -f "$1" ] || return 1
+    case "$1" in
+        *.toml)
+            [ "$(sed 1d "$1")" = "$(printf 'prompt = """\nRead and follow %s and apply it to this task.\n"""' "$source")" ]
+            ;;
+        *.zip)
+            [ "$(unzip -Z1 "$1" 2>/dev/null | grep -cv '/$')" = "1" ] \
+                && unzip -p "$1" 2>/dev/null | has_rn_triage_markers
+            ;;
+        *) has_rn_triage_markers < "$1" ;;
+    esac
+}
+
+# Every published version of the old command had all three.
+has_rn_triage_markers() {
+    awk '/^# \/rn-triage$/ { a = 1 }
+         index($0, "agents/rn-standards-critic.md") { b = 1 }
+         index($0, "react-native-triage/SKILL.md") { c = 1 }
+         END { exit !(a && b && c) }'
+}
+
+# Install pass.
+retire_rn_triage_command() {
+    local p
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        rm -f "$p"
+        echo "    Removed retired command: $p"
+        case "$p" in */rn-triage/SKILL.md) rmdir "$(dirname "$p")" 2>/dev/null || true ;; esac
+    done < <(stale_rn_triage_files)
+}
+
+# Uninstall pass, for an install that was never upgraded.
+uninstall_rn_triage_command() {
+    local p
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        if ! uninstall_gone "$p"; then uninstall_remove "$p"; fi
+    done < <(stale_rn_triage_files)
 }
 
 # T3 Code runs Antigravity with its own profile, which reads plugins only from <profile>/config/plugins.
@@ -479,6 +554,34 @@ body_of() {
          {print}' "$1"
 }
 
+# rn-implement for tools with no command files (Antigravity, Claude Desktop, Gemini.app): the command
+# body with the triage standard appended, so its "load react-native-triage" steps resolve. The
+# references sit in this skill's own folder, so their paths are rewritten.
+write_implement_skill_md() {
+    local out="$1"
+    if [ -L "$out" ]; then rm "$out"; fi
+    {
+        cat << 'IMPL_FM_EOF'
+---
+name: rn-implement
+description: "Full React Native / Expo change workflow (/rn-implement): triage gate, implementation, standards critic, memories and tech debt, optional code review. Includes the 7-step triage standard."
+---
+
+IMPL_FM_EOF
+        body_of "$SCRIPT_DIR/commands/rn-implement.md" \
+            | sed 's|react-native-triage/references/|references/|g'
+        printf '\n---\n\n'
+        body_of "$SCRIPT_DIR/skills/react-native-triage/SKILL.md"
+    } > "$out"
+}
+
+# The same skill as a plain folder, for the upload zips.
+stage_implement_skill() {
+    mkdir -p "$1/references"
+    cp "$SCRIPT_DIR"/skills/react-native-triage/references/*.md "$1/references/"
+    write_implement_skill_md "$1/SKILL.md"
+}
+
 # Claude Desktop rejects a zip whose root is SKILL.md. The skill folder must be the
 # top entry (<name>/SKILL.md). Skip rewrite when extracted files match.
 # (Duplicated from skills/install-skills.sh on purpose — each folder stays self-contained.)
@@ -549,14 +652,14 @@ install_claude() {
 
     echo "==> [claude] Installing agents..."
     mkdir -p "$CLAUDE_DIR/agents"
-    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CLAUDE_DIR/agents/$agent.md"
         ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CLAUDE_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [claude] Installing commands..."
     mkdir -p "$CLAUDE_DIR/commands"
-    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+    for cmd in rn rn-implement rn-docs rn-scaffold rn-radar; do
         echo "    → $CLAUDE_DIR/commands/$cmd.md"
         ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$CLAUDE_DIR/commands/$cmd.md" "      "
     done
@@ -625,14 +728,14 @@ install_cursor() {
 
     echo "==> [cursor] Installing agents..."
     mkdir -p "$CURSOR_DIR/agents"
-    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
         ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [cursor] Installing commands..."
     mkdir -p "$CURSOR_DIR/commands"
-    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+    for cmd in rn rn-implement rn-docs rn-scaffold rn-radar; do
         echo "    → $CURSOR_DIR/commands/$cmd.md"
         ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$CURSOR_DIR/commands/$cmd.md" "      "
     done
@@ -697,7 +800,7 @@ install_opencode() {
 
     echo "==> [opencode] Installing agents..."
     mkdir -p "$OC_DIR/agents"
-    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         local SRC="$SCRIPT_DIR/agents/$agent.md"
         local DEST="$OC_DIR/agents/$agent.md"
         local DESC=""
@@ -708,6 +811,12 @@ install_opencode() {
             MODE="primary"
         fi
         case "$agent" in
+            rn-triage-analyzer)
+                PERMS=$'permission:\n  edit: deny\n  task: deny\n'
+                ;;
+            rn-implementer)
+                PERMS=$'permission:\n  task: deny\n'
+                ;;
             rn-codebase-analyzer|rn-standards-critic)
                 PERMS=$'permission:\n  edit: deny\n  bash: deny\n  webfetch: deny\n  websearch: deny\n  task: deny\n'
                 ;;
@@ -728,7 +837,7 @@ install_opencode() {
 
     echo "==> [opencode] Installing commands..."
     mkdir -p "$OC_DIR/commands"
-    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+    for cmd in rn rn-implement rn-docs rn-scaffold rn-radar; do
         local SRC="$SCRIPT_DIR/commands/$cmd.md"
         local DEST="$OC_DIR/commands/$cmd.md"
         local DESC=""
@@ -762,7 +871,7 @@ export const RnContextPlugin = async () => {
         if (!text || !RN_RE.test(text)) return
         output.parts.push({
           type: "text",
-          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-triage (or /rn) before implementing. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. If none of that set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs. Do not write agent docs into the app repo.",
+          text: "SYSTEM NOTE [Principal React Native Engineer]: Act as agent rn-principal. Load skill react-native-standards. Run /rn-implement (or /rn) before implementing. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. If none of that set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs. Do not write agent docs into the app repo.",
         })
       } catch {
         // never break the chat flow on hook failure
@@ -803,14 +912,23 @@ PLUGIN_EOF
         ensure_symlink "$SCRIPT_DIR/skills/$skill" "$PLUGIN_DIR/skills/$skill" "      "
     done
 
-    echo "==> [antigravity] Exposing slash commands as skills..."
-    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+    # rn-implement carries the triage standard and its references (see write_implement_skill_md).
+    mkdir -p "$PLUGIN_DIR/skills/rn-implement/references"
+    write_implement_skill_md "$PLUGIN_DIR/skills/rn-implement/SKILL.md"
+    echo "    Written: $PLUGIN_DIR/skills/rn-implement/SKILL.md (command + triage standard)"
+    local ref
+    for ref in "$SCRIPT_DIR"/skills/react-native-triage/references/*.md; do
+        ensure_symlink "$ref" "$PLUGIN_DIR/skills/rn-implement/references/$(basename "$ref")" "      "
+    done
+
+    echo "==> [antigravity] Exposing remaining slash commands as skills..."
+    for cmd in rn rn-docs rn-scaffold rn-radar; do
         echo "    → $PLUGIN_DIR/skills/$cmd/SKILL.md"
         ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$PLUGIN_DIR/skills/$cmd/SKILL.md" "      "
     done
 
     echo "==> [antigravity] Installing agents..."
-    for agent in rn-principal rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         local SRC="$SCRIPT_DIR/agents/$agent.md"
         local DEST="$PLUGIN_DIR/agents/$agent.md"
         local DESC=""
@@ -823,6 +941,13 @@ PLUGIN_EOF
             rn-principal)
                 MAIN_AGENT="true"
                 TOOLS="[read_file, edit_file, write_file, run_command, manage_task, search_web, invoke_subagent, manage_subagents, send_message, ask_question]"
+                ;;
+            rn-triage-analyzer)
+                READONLY_LINE=$'readonly: true\n'
+                TOOLS="[read_file, run_command, search_web]"
+                ;;
+            rn-implementer)
+                TOOLS="[read_file, edit_file, write_file, run_command, manage_task]"
                 ;;
             rn-codebase-analyzer|rn-standards-critic)
                 READONLY_LINE=$'readonly: true\n'
@@ -1081,7 +1206,11 @@ install_claude_desktop() {
         write_claude_desktop_skill_zip "$skill" "$SCRIPT_DIR/skills/$skill"
     done
 
-    for cmd in rn rn-triage rn-docs rn-scaffold rn-radar; do
+    stage_implement_skill "$stage/rn-implement"
+    echo "    → $CLAUDE_DESKTOP_UPLOADS_DIR/rn-implement.zip"
+    write_claude_desktop_skill_zip "rn-implement" "$stage/rn-implement"
+
+    for cmd in rn rn-docs rn-scaffold rn-radar; do
         write_command_skill_zip "$cmd" "$stage"
     done
 
@@ -1157,14 +1286,19 @@ write_gemini_app_upload_zip() {
     echo "      Upload zip → $dest"
 }
 
-# A slash command has no folder of its own: wrap it as <cmd>/SKILL.md first.
+# A slash command has no folder of its own: wrap it as <cmd>/SKILL.md first. rn-implement also takes
+# the triage standard and its references, because the zip is all Gemini.app sees.
 write_gemini_app_command_zip() {
     local cmd="$1"
     local source="$2"
     local stage
     stage="$(mktemp -d "${TMPDIR:-/tmp}/gemini-app-cmd.XXXXXX")"
-    mkdir -p "$stage/$cmd"
-    cp "$source" "$stage/$cmd/SKILL.md"
+    if [ "$cmd" = "rn-implement" ]; then
+        stage_implement_skill "$stage/$cmd"
+    else
+        mkdir -p "$stage/$cmd"
+        cp "$source" "$stage/$cmd/SKILL.md"
+    fi
     write_gemini_app_upload_zip "$cmd" "$stage/$cmd"
     rm -rf "$stage"
 }
@@ -1194,6 +1328,7 @@ install_codex_gemini_items() {
 # ──────────────────────────────────────────────────────────────────────────────
 # Run
 # ──────────────────────────────────────────────────────────────────────────────
+retire_rn_triage_command
 has_target claude          && install_claude
 has_target claude-desktop  && install_claude_desktop
 has_target cursor          && install_cursor
@@ -1212,7 +1347,7 @@ if has_target codex || has_target gemini || has_target gemini-app; then
         "react-native-triage|$SCRIPT_DIR/skills/react-native-triage/SKILL.md" \
         "react-native-docs|$SCRIPT_DIR/skills/react-native-docs/SKILL.md" \
         "rn|$SCRIPT_DIR/commands/rn.md" \
-        "rn-triage|$SCRIPT_DIR/commands/rn-triage.md" \
+        "rn-implement|$SCRIPT_DIR/commands/rn-implement.md" \
         "rn-docs|$SCRIPT_DIR/commands/rn-docs.md" \
         "rn-scaffold|$SCRIPT_DIR/commands/rn-scaffold.md" \
         "rn-radar|$SCRIPT_DIR/commands/rn-radar.md"
@@ -1231,8 +1366,8 @@ echo "==> Done! Principal React Native Engineer toolkit installed (target: $TARG
 echo ""
 echo "Installed:"
 echo "  Skills:   react-native-standards, react-native-triage, react-native-docs"
-echo "  Agents:   rn-principal (orchestrator), rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher"
-echo "  Commands: /rn, /rn-triage, /rn-docs, /rn-scaffold, /rn-radar"
+echo "  Agents:   rn-principal (orchestrator), rn-triage-analyzer, rn-implementer, rn-codebase-analyzer, rn-standards-critic, rn-radar-researcher"
+echo "  Commands: /rn, /rn-implement, /rn-docs, /rn-scaffold, /rn-radar"
 echo "  Hook:     detect-rn-context (auto-injects when working on RN projects)"
 echo ""
 echo "Restart Claude Code / Cursor / opencode / Antigravity to activate hooks and commands."
@@ -1240,10 +1375,10 @@ if has_target claude-desktop; then
     echo "Claude Desktop does not load files on disk. Upload the zips in ~/.claude-desktop-uploads/."
 fi
 if has_target codex; then
-    echo "Codex: prompts in ~/.codex/prompts/ (use /prompts:rn, /prompts:rn-triage, ...). No sub-agents or hooks."
+    echo "Codex: prompts in ~/.codex/prompts/ (use /prompts:rn, /prompts:rn-implement, ...). No sub-agents or hooks."
 fi
 if has_target gemini; then
-    echo "Gemini CLI: commands in ~/.gemini/commands/ (use /rn, /rn-triage, ...). No sub-agents or hooks."
+    echo "Gemini CLI: commands in ~/.gemini/commands/ (use /rn, /rn-implement, ...). No sub-agents or hooks."
 fi
 if has_target gemini-app; then
     echo "Gemini.app: upload each zip in ~/.gemini/gemini-app-uploads/ via Customize → Skills → Create → Upload."
@@ -1254,6 +1389,6 @@ echo "  In a React Native project:"
 echo "    /rn                — route to the right workflow"
 echo "    /rn-docs           — analyse and document the codebase"
 echo "    /rn-docs --scope <feature-dir-or-slug>  — feature-scale FEATURE.md"
-echo "    /rn-triage <task>  — triage a change before implementing"
+echo "    /rn-implement <task> — triage, implement, critic, memories (full workflow)"
 echo "    /rn-scaffold <type> <name> — scaffold a new feature, screen, or hook"
 echo "    /rn-radar          — check for ecosystem updates"

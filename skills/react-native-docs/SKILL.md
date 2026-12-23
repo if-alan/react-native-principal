@@ -1,6 +1,6 @@
 ---
 name: react-native-docs
-description: Standards for authoring, discovering, and maintaining React Native project documentation. Covers the external per-project docs repo, the discovery-before-authoring protocol, the app three-file doc set, feature-scale FEATURE.md via /rn-docs --scope, lazy memories and tech-debt, ownership markers, and the no-overwrite safety contract. When those files exist, they are the working standard for rn-principal and beat the skills. Use when running /rn-docs, /rn-triage, /rn-scaffold, or /rn-radar, or when reading project docs for a React Native repo.
+description: Standards for authoring, discovering, and maintaining React Native project documentation. Covers the external per-project docs repo, the discovery-before-authoring protocol, the app three-file doc set, feature-scale FEATURE.md via /rn-docs --scope, lazy memories and tech-debt, ownership markers, and the no-overwrite safety contract. When those files exist, they are the working standard for rn-principal and beat the skills. Use when running /rn-docs, /rn-implement, /rn-scaffold, or /rn-radar, or when reading project docs for a React Native repo.
 ---
 
 # React Native Docs
@@ -280,9 +280,9 @@ When a unit FEATURE.md covers a journey, the app `PRODUCT.md` flow index uses st
 
 | File | Question it answers | Ownership | Created by |
 |------|--------------------|-----------|------------|
-| `{docs_dir}/MEMORIES.md` | App-wide intentional choices that triage must remember | agent-owned | `/rn-triage` or `/rn-docs` on first confirmed/inferred entry whose scope is not contained in one unit |
-| `{docs_dir}/units/<unit>/MEMORIES.md` or `{docs_dir}/flows/<slug>/MEMORIES.md` | Intentional choices local to that unit | agent-owned | `/rn-docs --scope` or `/rn-triage` Memory Gate when the whole SCOPE_IN sits in that unit |
-| `{docs_dir}/TECH_DEBT.md` | What gap exists between current and standard? | agent-owned | `/rn-triage` on first DEFERRED item; `/rn-docs` only if brownfield analysis finds gaps. Always the app ledger — never a per-unit file. |
+| `{docs_dir}/MEMORIES.md` | App-wide intentional choices that triage must remember | agent-owned | `/rn-implement` or `/rn-docs` on first confirmed/inferred entry whose scope is not contained in one unit |
+| `{docs_dir}/units/<unit>/MEMORIES.md` or `{docs_dir}/flows/<slug>/MEMORIES.md` | Intentional choices local to that unit | agent-owned | `/rn-docs --scope` or `/rn-implement` Memory Gate when the whole SCOPE_IN sits in that unit |
+| `{docs_dir}/TECH_DEBT.md` | What gap exists between current and standard? | agent-owned | `/rn-implement` on first DEFERRED item; `/rn-docs` only if brownfield analysis finds gaps. Always the app ledger — never a per-unit file. |
 
 See `templates/` for the exact structure of each file. Do not author an empty MEMORIES.md or TECH_DEBT.md.
 
@@ -323,14 +323,14 @@ Leave team docs in the app. An old `docs/MEMORIES.md` or `docs/TECH_DEBT.md` in 
 - One-line per entry; cap at ~200 characters. Longer context belongs in PRODUCT.md, STRUCTURE.md, TECH.md, or the unit FEATURE.md.
 - Locations: `{docs_dir}/MEMORIES.md` (app) and `{docs_dir}/units/<unit>/MEMORIES.md` or `{docs_dir}/flows/<slug>/MEMORIES.md`. Same template.
 - Ids (`M-NNN`) are a sequence per file, per branch. `/rn-docs --merge` renumbers a collision. Until that merge, a confirmed memory on another branch is not ground truth here.
-- `/rn-triage` reads the app files in **Working standard**, then unit `FEATURE.md` and `MEMORIES.md` that apply to the blast radius:
+- `/rn-implement` reads the app files in **Working standard**, then unit `FEATURE.md` and `MEMORIES.md` that apply to the blast radius:
   - `units/<p>/FEATURE.md` and `MEMORIES.md` apply when `<p>` is an ancestor directory of a file in the blast radius (or is that file's directory).
   - `flows/<slug>/FEATURE.md` and `MEMORIES.md` apply when a blast-radius path matches the `Scope` glob of a row in that flow's `MEMORIES.md`.
 - Memory Gate writes to the unit file when the entire SCOPE_IN sits under one `<p>` that already has `units/<p>/FEATURE.md` or `units/<p>/MEMORIES.md` (or the matching `flows/<slug>/` pair). Otherwise write to the app file.
-- When `/rn-triage` confirms an intent, it appends the `confirmed` entry directly (creating the file from the template if needed). `/rn-docs` may later regenerate the file but must preserve all `confirmed` entries.
+- When `/rn-implement` confirms an intent, it appends the `confirmed` entry directly (creating the file from the template if needed). `/rn-docs` may later regenerate the file but must preserve all `confirmed` entries.
 
 ---
 
 ## When this skill applies
 
-Load when running `/rn-docs`, `/rn-triage`, `/rn-scaffold`, or `/rn-radar`, or when any command reads or writes agent docs for a React Native project. Resolve `{docs_dir}` with `scripts/rn-docs-dir.sh` before reading or writing. Follow **Working standard** whenever `{docs_dir}` is known. The discovery scan and no-overwrite contract are non-negotiable even outside of `/rn-docs`.
+Load when running `/rn-docs`, `/rn-implement`, `/rn-scaffold`, or `/rn-radar`, or when any command reads or writes agent docs for a React Native project. Resolve `{docs_dir}` with `scripts/rn-docs-dir.sh` before reading or writing. Follow **Working standard** whenever `{docs_dir}` is known. The discovery scan and no-overwrite contract are non-negotiable even outside of `/rn-docs`.

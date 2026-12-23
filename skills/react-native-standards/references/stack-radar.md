@@ -8,7 +8,7 @@ review_interval_days: 90
 
 # React Native Stack Radar
 
-Living source of truth for the Principal React Native Engineer skill set. Updated only via `/rn-radar`. Every entry carries a status and a date first seen so the time-bomb guard in `/rn-triage` can act on it.
+Living source of truth for the Principal React Native Engineer skill set. Updated only via `/rn-radar`. Every entry carries a status and a date first seen so the time-bomb guard in `/rn-implement` can act on it.
 
 ## Current Stable Versions
 
@@ -160,7 +160,7 @@ Living source of truth for the Principal React Native Engineer skill set. Update
 
 ## Frozen / Deprecated — Time-Bomb Guard
 
-Any code relying on the items below must be flagged by `/rn-triage`. Do not introduce new usage; do not upgrade to it.
+Any code relying on the items below must be flagged by `/rn-implement`. Do not introduce new usage; do not upgrade to it.
 
 | Item | Status | Frozen/EOL | Reason |
 |------|--------|------------|--------|
