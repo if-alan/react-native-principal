@@ -179,6 +179,7 @@ if [ -n "$RN_ROOT" ]; then
     done
     if [ -z "$DOCS_SCRIPT" ]; then
         DOCS_LINE_2="2. Could not find rn-docs-dir.sh. Do not assume agent docs live in the app repo."
+        DOCS_LINE_3=""
     else
         DOCS_OUT="$(bash "$DOCS_SCRIPT" --project "$RN_ROOT" 2>/dev/null || true)"
         docs_kv() {
@@ -209,6 +210,7 @@ EOF
                 ;;
             detached)
                 DOCS_LINE_2="2. The project is in detached HEAD. Do not read or write agent docs until it is on a branch."
+                DOCS_LINE_3=""
                 ;;
             external)
                 if [ -n "$DOCS_DIR" ] && [ -n "$READING_FROM" ] && [ "$READING_FROM" != "$DOCS_BRANCH" ]; then
@@ -219,15 +221,20 @@ EOF
                     DOCS_LINE_3="3. After you know which files you will touch, also read units/ and flows/ FEATURE.md and MEMORIES.md that apply. Do not scan every unit. If none of the standard set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs."
                 elif [ "$DOCS_STATE" = "no-repo" ]; then
                     DOCS_LINE_2="2. No docs repo yet for ${PROJECT_KEY}. If the app has other docs, offer once to create the standard set with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not create the repo. If he agrees, or the app has no other docs, ask before creating it."
+                    DOCS_LINE_3=""
                 else
                     DOCS_LINE_2="2. Docs branch ${DOCS_BRANCH} has no checkout to read yet. The agent will ask before creating it. Do not write agent docs into the app repo."
+                    DOCS_LINE_3=""
                 fi
                 ;;
         esac
     fi
 fi
 CONTEXT_LINES+=("$DOCS_LINE_2")
-CONTEXT_LINES+=("$DOCS_LINE_3")
+# Empty when line 2 already says everything, so nothing points at {docs_dir}.
+if [ -n "$DOCS_LINE_3" ]; then
+    CONTEXT_LINES+=("$DOCS_LINE_3")
+fi
 
 # ── Stale radar nudge ─────────────────────────────────────────────────────────
 RADAR_FILE=""
@@ -259,7 +266,7 @@ if [ -n "$RADAR_FILE" ]; then
         if [ "$LAST_TS" != "0" ] && [ "$NOW_TS" -gt "$LAST_TS" ]; then
             DAYS_ELAPSED=$(( (NOW_TS - LAST_TS) / 86400 ))
             if [ "$DAYS_ELAPSED" -ge "$INTERVAL" ]; then
-                CONTEXT_LINES+=("4. Stack radar was last reviewed ${DAYS_ELAPSED} days ago (due every ${INTERVAL} days). Run /rn-radar to check for ecosystem updates.")
+                CONTEXT_LINES+=("${#CONTEXT_LINES[@]}. Stack radar was last reviewed ${DAYS_ELAPSED} days ago (due every ${INTERVAL} days). Run /rn-radar to check for ecosystem updates.")
             fi
         fi
     fi
