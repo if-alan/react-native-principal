@@ -115,7 +115,7 @@ In `{docs_dir}`:
 3. Commit there. Subject: `docs: <YYYY-MM-DD>`. The date is the newest `last-updated` among the staged files. If a staged file has no `last-updated`, use today's date. Body: one line naming the files. Do not set upstream.
 4. Push: `git push origin <branch>` with no `-u`. Do not fetch. If the push fails, say so and stop. Do not retry with `--force`.
 
-The same steps apply when he asked to change this skill in the toolkit repo (`react-native-principal`, a submodule of `ai-kit`). If its HEAD is detached, run `git switch main` there before editing. Commit only the skill files from that request. Use today's date in the subject. Push that repo. Then commit the new pin (`agent/react-native-principal`) in `ai-kit` and push it. Do not include unrelated dirty files.
+The same steps apply when he asked to change this skill in the toolkit repo (`react-native-principal`, a submodule of `ai-kit`). If its HEAD is detached, run `git switch main` there before editing. Commit only the skill files from that request. Use today's date in the subject. Push that repo. Then commit the new pin (`react-native-principal`) in `ai-kit` and push it. Do not include unrelated dirty files.
 
 Skip this automatic commit when `docs_dir_override` points inside the app repo. Those files belong to the app's own commits.
 

@@ -199,12 +199,12 @@ The `rn-implement` zips also contain the triage standard and its references.
 
 ### Update the toolkit
 
-This toolkit is its own Git repo, normally used as the submodule `agent/react-native-principal` of `ai-kit`. To get new commits, update `ai-kit`, run the installer again, and restart your AI tool. Pass the same `--target` you installed with; no flag means every target. Run from the `ai-kit` root:
+This toolkit is its own Git repo, normally used as the submodule `react-native-principal` of `ai-kit`. To get new commits, update `ai-kit`, run the installer again, and restart your AI tool. Pass the same `--target` you installed with; no flag means every target. Run from the `ai-kit` root:
 
 ```bash
 git pull
 git submodule update --init --recursive
-bash agent/react-native-principal/install-react-native-principal.sh   # add your --target
+bash react-native-principal/install-react-native-principal.sh   # add your --target
 ```
 
 The two Git commands alone update the symlinked files: skills, commands, and the Claude Code and Cursor agents. The hook script and everything opencode installs except the skills are copies; they change only when the installer runs.
