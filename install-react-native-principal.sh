@@ -857,7 +857,7 @@ install_opencode() {
 // session/prompt.ts). The public events list omits it; keep this event while
 // that trigger exists.
 // Kill switch: export RN_AGENT_DISABLED=1
-const RN_RE = /react.native|expo|metro|hermes|eas.build|eas.update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist/i
+const RN_RE = /react.native|\bexpo\b|metro|hermes|eas.build|eas.update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist/i
 
 export const RnContextPlugin = async () => {
   return {

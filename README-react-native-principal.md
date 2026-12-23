@@ -164,8 +164,8 @@ flowchart TD
 
 `detect-rn-context` adds a reminder to load `react-native-standards` and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. It does not start triage or `/rn-implement`. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If that set is absent and the app has other docs, the reminder says to offer once to create it. If you decline, those repo docs beat the skills for the session and the agent does not write a docs repo. If the docs folder is not set and the app has no other docs, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
 
-- **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder's `package.json` lists `react-native`.
-- **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is a React Native project. A chat opened outside a React Native workspace gets no reminder.
+- **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder is in a React Native project: its `package.json`, or one up to 6 parent folders up (stopping at `$HOME`), lists `react-native`.
+- **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is in a React Native project (same parent search). A chat opened outside a React Native workspace gets no reminder.
 - **opencode** (`chat.message` plugin): React Native keywords only. It does not check `package.json` and does not remind you about the radar.
 
 ### AI tool access

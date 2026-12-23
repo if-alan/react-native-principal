@@ -105,9 +105,29 @@ package_is_rn() {
     [ -n "$dir" ] && [ -f "$dir/package.json" ] && grep -q '"react-native"' "$dir/package.json" 2>/dev/null
 }
 
+# Nearest RN project at $1 or above it: at most 6 levels up, stopping at / or $HOME.
+find_rn_root() {
+    local start="$1"
+    local cur depth=0
+    [ -n "$start" ] && [ -d "$start" ] || return 1
+    cur="$(cd "$start" && pwd -P)" || return 1
+    while [ "$depth" -le 6 ]; do
+        if package_is_rn "$cur"; then
+            printf '%s\n' "$cur"
+            return 0
+        fi
+        if [ "$cur" = "/" ] || [ "$cur" = "$HOME" ]; then
+            return 1
+        fi
+        cur="$(dirname "$cur")"
+        depth=$((depth + 1))
+    done
+    return 1
+}
+
 # Keyword match in prompt. sessionStart has no prompt yet.
 if [ "$SESSION_START" = false ]; then
-    RN_KEYWORDS='react.native|expo|metro|hermes|eas build|eas update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist'
+    RN_KEYWORDS='react.native|(^|[^[:alnum:]_])expo($|[^[:alnum:]_])|metro|hermes|eas build|eas update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist'
     if printf '%s' "$PROMPT" | grep -qiE "$RN_KEYWORDS"; then
         IS_RN_PROMPT=true
     fi
@@ -115,18 +135,15 @@ fi
 
 # Project root detection: Antigravity hook cwd is the plugin dir, so prefer payload cwd/workspacePaths.
 RN_ROOT=""
-if [ "$DIALECT" != "antigravity" ] && package_is_rn "."; then
+if [ "$DIALECT" != "antigravity" ] && RN_ROOT="$(find_rn_root ".")"; then
     IS_RN_PROJECT=true
-    RN_ROOT="$(pwd)"
-elif [ -n "$CWD_VAL" ] && package_is_rn "$CWD_VAL"; then
+elif [ -n "$CWD_VAL" ] && RN_ROOT="$(find_rn_root "$CWD_VAL")"; then
     IS_RN_PROJECT=true
-    RN_ROOT="$CWD_VAL"
 elif [ -n "$INPUT" ] && command -v jq &>/dev/null; then
     while IFS= read -r root; do
         [ -n "$root" ] || continue
-        if package_is_rn "$root"; then
+        if RN_ROOT="$(find_rn_root "$root")"; then
             IS_RN_PROJECT=true
-            RN_ROOT="$root"
             break
         fi
     done < <(printf '%s' "$INPUT" | jq -r '(.workspacePaths // .workspace_roots // [])[]? // empty' 2>/dev/null || true)
