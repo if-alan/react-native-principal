@@ -409,7 +409,7 @@ ensure_worktree() {
         return 1
     fi
     mkdir -p "$(dirname "$dest")"
-    docs_git worktree add "$dest" "$branch" >&2
+    docs_git worktree add "$dest" "$branch" >&2 || return 1
     canon_path "$dest"
 }
 
