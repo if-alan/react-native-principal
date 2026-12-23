@@ -93,12 +93,12 @@ What `/rn-implement` does when you run it:
 
 ## 4. Keep the stack current
 
-The skill ships with a pre-seeded `react-native-standards/references/stack-radar.md` that reflects the ecosystem as of Sep 2026:
+The skill ships with a pre-seeded `react-native-standards/references/stack-radar.md` that reflects the ecosystem as of Oct 2026:
 
-- React Native 0.87 (Strict TypeScript API default, Metro 0.87, Node 22 / AGP 9 / Kotlin 2.0+)
-- Expo SDK 56 (RN 0.85, React 19.2, Hermes v1)
+- React Native 0.88 (Strict TypeScript API default, Metro 0.87.1+, Node 22.13+ / AGP 9 / Kotlin 2.0+)
+- Expo SDK 58 (RN 0.88, React 19.3, Hermes v1)
 - New Architecture mandatory (legacy bridge frozen Jun 2025)
-- Expo Router v4, TanStack Query v5, Zustand v5, MMKV, Reanimated 4, NativeWind v4, Jest 30 + RNTL, Maestro
+- Expo Router 58, TanStack Query v5, Zustand v5, MMKV, Reanimated 4, NativeWind v4, Jest 30 + RNTL, Maestro
 
 Run `/rn-radar` every 90 days (the hook will remind you) to keep it current. Every proposed update requires your explicit approval — nothing is auto-adopted.
 
@@ -167,6 +167,7 @@ flowchart TD
 - **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder is in a React Native project: its `package.json`, or one up to 6 parent folders up (stopping at `$HOME`), lists `react-native`.
 - **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is in a React Native project (same parent search). A chat opened outside a React Native workspace gets no reminder.
 - **opencode** (`chat.message` plugin): React Native keywords only. It does not check `package.json` and does not remind you about the radar.
+- **Antigravity** (`PreInvocation`, registered in the plugin's `hooks.json`): the first invocation only (`invocationNum` 0). Skips slash commands and prompts under 10 characters. Fires on React Native keywords, or when the payload's `cwd` or a folder in `workspacePaths` is in a React Native project (same parent search). Needs `jq`; without it the hook does nothing.
 
 ### AI tool access
 
