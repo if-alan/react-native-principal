@@ -2,7 +2,7 @@
 name: rn-radar
 description: Research and update the stack radar for React Native / Expo. Dispatches rn-radar-researcher agents in parallel for each topic area, collects findings, and asks for approval before rewriting any radar entry. Never auto-adopts changes.
 category: workflow
-usage: /rn-radar [--topic <topic>] [--all]
+usage: /rn-radar [--topic <topic>] [--all] [--model <haiku|sonnet|opus>]
 personas: [principal-rn-engineer]
 ---
 
@@ -17,6 +17,10 @@ Keeps the stack radar current. Runs research in parallel, then asks for your app
 `$ARGUMENTS`:
 - `topic_filter` = value of `--topic` OR null
 - `force_all` = true IF `--all` is present, ELSE false
+- `researcher_model` = value of `--model` OR null. The value is `haiku`, `sonnet`, or `opus`.
+  - Value missing, or any other word: ASK which of the three to use, wait, and use the answer. Never guess.
+
+IF `researcher_model` is set: say it in one line, for example `Model requested: researcher haiku.`
 
 TOPICS (default: all):
 `framework`, `navigation`, `state`, `storage`, `animation`, `styling`, `testing`, `build`, `native-modules`, `linting`
@@ -51,6 +55,8 @@ Calculate days since `last_reviewed`. IF `force_all = false` AND days < `review_
 ## Step 3 — Dispatch researchers in parallel
 
 Dispatch `agents/rn-radar-researcher.md` for each topic — **all at once in a single parallel wave**.
+
+IF `researcher_model` is set, pass it as the per-call model (not as an input field) on every researcher start, including a replacement. IF null, pass no model, so the researcher uses its default, the session model. If the harness cannot choose a model per sub-agent, or the research runs inline, say once that the flag is ignored, and continue.
 
 Each agent receives:
 ```
@@ -133,6 +139,7 @@ Radar updated — {DATE}
 Applied:  {N} changes
 Deferred: {N} changes
 Rejected: {N} changes
+Model:    {researcher_model} requested, not verified | --model ignored   (with --model)
 
 Updated files:
   react-native-standards/references/stack-radar.md
@@ -157,6 +164,7 @@ Show only the lines that apply. If nothing was applied and nothing was deferred,
 |------|-------------|
 | `--topic <name>` | Research only one topic area |
 | `--all` | Force research even if within review interval |
+| `--model <haiku\|sonnet\|opus>` | Model of the researcher sub-agents. Default: the session model |
 
 ---
 

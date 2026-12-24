@@ -64,7 +64,7 @@ A plain request ("fix X", "add Y") is implemented directly: smallest focused dif
 
 The full workflow is opt-in. Run `/rn-implement "<ticket>"` or ask for triage, and the ticket follows this loop: the triage report, you confirm, implementation of `SCOPE_IN` only (built for the code that exists today) + the repo's own checks that must pass, an `rn-standards-critic` verdict (at most two runs per change), your answer per finding, then memories and tech debt.
 
-In that workflow, the agent stops and waits for your decision when:
+In that workflow, the agent stops and waits for your decision when (`--auto`, below, skips some of these):
 
 - the triage report says `Ready to implement: NO`
 - the triage report says `Ready to implement: YES` and you answer `yes` or `adjust` to `Proceed with this scope?`
@@ -72,6 +72,8 @@ In that workflow, the agent stops and waits for your decision when:
 - the change needs a new mechanism (a context provider, a global store, a wrapper around a library, a native module or config plugin, an event bus, a new dependency) that the approved scope does not list
 - a repo check fails and its fix needs more than `SCOPE_IN`, or a check could not run (run it yourself, or accept the gap). Native changes always need a native build, which lint, types, and Jest do not replace
 - a critic or `/code-review` finding needs your answer: `fix`, `intentional`, or `defer`, with the agent's recommendation. A serious finding (security hole, data loss, crash, failed acceptance criterion, failing check) cannot be deferred unless its only fix needs a new mechanism
+- `/code-review` can start (`yes` or `no`)
+- the docs need a decision: creating the standard set when the app has other docs, choosing the docs folder, or creating the docs repo
 - a proposed memory needs confirmation
 
 Code already written: `/rn-implement --post-impl`. New files: `/rn-scaffold`.
@@ -80,6 +82,25 @@ Code already written: `/rn-implement --post-impl`. New files: `/rn-scaffold`.
 - On a main branch (`develop`, `development`, `main`, `master`, or the `origin/HEAD` branch), the base is `HEAD`, so uncommitted changes and new files are reviewed.
 - On any other branch, the base is the nearest main branch. Use `--base <ref>` to choose it yourself, for example `--base development`, or `--base HEAD~1` to review the last commit.
 
+`--auto` runs the workflow from triage through `/code-review` without the routine confirmations, and you review the diff once at the end: `/rn-implement --auto "<ticket>"`. It is off unless you type the flag.
+
+| Point | With `--auto` |
+|---|---|
+| Scope | Accepted without asking when triage is ready with no open question, possible intentional deviation, or new mechanism. The full report is still shown |
+| Check that could not run | Recorded as a gap in the report. A native build that was not run is one gap per platform (iOS, Android), never a pass |
+| Critic and `/code-review` findings | The agent applies its own `fix` or `defer` recommendation. It never chooses `intentional` |
+| `/code-review` | Always runs, unless a skip condition applies |
+| Docs setup | Not offered. The agent does not ask for a docs folder or create a docs repo. It works from the app's own docs, or from the skills when there are none |
+| Docs writes | With a docs repo, tech debt is written as usual, except when the app's own docs are the standard for the run. Otherwise it stays in the report, with the reason |
+| Docs publishing | Never committed or pushed, whatever `RN_DOCS_AUTO_PUBLISH` says. The report lists the docs folder, the files, and how to publish them after your review |
+| Still asks you | A missing or unknown `--executor` or `--evaluator` value, a missing ticket, any other question from triage or implementation, a new mechanism, widening scope, a failing check it cannot fix in scope, a serious finding it cannot fix in scope, a serious blocker still open after the second critic run, a failed worker, and every memory |
+| Still stops | A detached HEAD, and every other stop |
+| Final report | Lists the automatic decisions, checks not run, fixes no reviewer saw, possible intentional findings, and docs not written or not committed. Nothing is committed |
+
+With `--post-impl --auto`, there is no scope question to skip: `--auto` applies to docs, checks, findings, and `/code-review`, whose Spec review is skipped when no spec is found.
+
+`--executor <model>` and `--evaluator <model>` choose the sub-agent models for one run: `/rn-implement --executor haiku --evaluator sonnet "<ticket>"`. Values: `haiku`, `sonnet`, `opus`. Use one or both, with or without the other flags. [Subagent model](#subagent-model) lists which sub-agents each one covers.
+
 What `/rn-implement` does when you run it:
 
 1. Classifies the request (bugfix / feature / refactor / migration / new project or module / docs-only)
@@ -87,9 +108,9 @@ What `/rn-implement` does when you run it:
 3. Maps the blast radius: files touched, importers, routes, query keys, persisted state, tests, and native config. With a design link, the report lists every screen element with an ID, marked `IN` or `OUT` with a reason; after implementation each `IN` element is compared with the code, and the critic blocks a missing or different one
 4. Applies **Scope Ceiling** (do not widen beyond blast radius), **Complexity Ceiling** (no new mechanism or extension point without your approval), and **Quality Floor** (every new line meets current standard)
 5. Runs the **time-bomb guard** — refuses any new frozen/deprecated API even when it is the fastest path
-6. Reads the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`), whether or not project docs exist. They beat everything below and are always passed to the critic. Then reads the project docs that exist (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`), then unit `FEATURE.md` and memories that apply to the blast radius. Those docs beat the skills. A missing file does not block the ticket. If none of that set exists and the app has other docs, the agent offers once to create it. If you decline, those repo docs are the standard for the session and nothing is written outside the app. Confirmed memories skip known intentional deviations
+6. Reads the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`), whether or not project docs exist. They beat everything below and are always passed to the critic. Then reads the project docs that exist (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`), then unit `FEATURE.md` and memories that apply to the blast radius. Those docs beat the skills. A missing file does not block the ticket. If none of that set exists and the app has other docs, the agent offers once to create it (not in auto mode). Without it, those repo docs are the standard for the session and nothing is written outside the app. Confirmed memories skip known intentional deviations
 7. After implementation, runs the scripts `package.json` defines (a failure this change caused is fixed first), then invokes `rn-standards-critic` for a verdict, at most twice per change
-8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write), then commits and pushes them in the docs repo. A tech-debt row the change fixed moves to Resolved entries. Skips those writes when you declined the standard doc set
+8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write), then commits and pushes them in the docs repo (in auto mode, leaves them uncommitted). A tech-debt row the change fixed moves to Resolved entries. Skips those writes when you declined the standard doc set, or when auto mode runs without it or without a docs repo
 
 ## 4. Keep the stack current
 
@@ -155,7 +176,7 @@ flowchart TD
 | Skill | Contents | Loaded by |
 |-------|----------|-----------|
 | `react-native-standards` | Architecture, stack defaults, clean code, state, performance, testing | `rn-principal` (preloaded), `/rn-implement`, `/rn-docs`, `/rn-scaffold` |
-| `react-native-triage` | Seven-step gate, time-bomb guard, and Escape Hatch. `references/` holds the parts read only when needed: `--post-impl` scope, unit docs, repo-doc fallback, Escape Hatch message, findings, memory gate, DEFERRED entries, design source, Checks, and the `/code-review` handoff | `rn-principal` (preloaded), `/rn-implement`, `/rn-scaffold` (steps 1–4) |
+| `react-native-triage` | Seven-step gate, time-bomb guard, and Escape Hatch. `references/` holds the parts read only when needed: `--post-impl` scope, unit docs, repo-doc fallback, Escape Hatch message, findings, memory gate, DEFERRED entries, design source, Checks, auto mode, and the `/code-review` handoff | `rn-principal` (preloaded), `/rn-implement`, `/rn-scaffold` (steps 1–4) |
 | `react-native-docs` | Where docs live, the working standard (existing project docs beat the skills), discovery scan (ADOPT / EXTEND / CONFLICT / MIGRATE), ownership labels, no overwrite without approval | `/rn-docs`, and any command that reads or writes agent docs |
 
 `react-native-standards` has five reference files, including `stack-radar.md`. `react-native-docs` has six templates. Every workflow reads `stack-radar.md`. Only `/rn-radar` writes it, and only after you approve each change. `rn-principal` preloads `react-native-standards` and `react-native-triage`.
@@ -256,7 +277,7 @@ Pick a directory that is not inside an app repo and not inside an iCloud-synced 
 
 #### One repo per project, one worktree per branch
 
-`<docs-root>` itself is not a git repository. The first time `/rn-docs` or `/rn-implement` needs to write for a project, it asks, then creates one docs repo for that project. The branch name matches the project branch. Each branch is checked out in its own worktree, so the agent never switches branches in one directory.
+`<docs-root>` itself is not a git repository. The first time `/rn-docs` or `/rn-implement` needs to write for a project, it asks, then creates one docs repo for that project (`/rn-implement --auto` does neither). The branch name matches the project branch. Each branch is checked out in its own worktree, so the agent never switches branches in one directory.
 
 ```
 <docs-root>/
@@ -281,7 +302,7 @@ The default docs branch follows the app's `origin/HEAD` (for example `developmen
 
 `/rn-docs --merge feature/TJA-2209`, run from `development` after the code is merged, merges the docs branch. Conflicts in PRODUCT, STRUCTURE, TECH, and FEATURE are shown for you to accept. MEMORIES and TECH_DEBT use `merge=union`. Afterward the agent renames duplicate `M-` and `TD-` ids. Once the conflicts are resolved, it commits and pushes. It still offers to delete the merged docs branch. The default is to keep it.
 
-When you asked for the docs update, the agent commits and pushes without a second question. The subject is `docs: <YYYY-MM-DD>`, using the newest `last-updated` in the files it just wrote. The push is `git push origin <branch>` with no `-u`. It does not fetch. Set `RN_DOCS_AUTO_PUBLISH=0` to ask before the commit and to push only when you ask. An update you requested to the skill itself is committed and pushed in the toolkit repo the same way.
+When you asked for the docs update, the agent commits and pushes without a second question. The subject is `docs: <YYYY-MM-DD>`, using the newest `last-updated` in the files it just wrote. The push is `git push origin <branch>` with no `-u`. It does not fetch. Set `RN_DOCS_AUTO_PUBLISH=0` to ask before the commit and to push only when you ask. `/rn-implement --auto` never commits or pushes the docs. An update you requested to the skill itself is committed and pushed in the toolkit repo the same way.
 
 #### Files
 
@@ -377,3 +398,14 @@ Workers use the session model. On Claude Code, set `CLAUDE_CODE_SUBAGENT_MODEL` 
 ```
 
 Set only that variable. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` applies one model to every subagent, including ones outside this toolkit. Cursor and opencode use the session or caller model.
+
+For one `/rn-implement` run, use the model flags. "Executor" and "evaluator" are group names, not agents:
+
+| Flag | Sub-agents | Without the flag |
+|---|---|---|
+| `--executor` | `rn-implementer` | session model |
+| `--evaluator` | `rn-triage-analyzer`, `rn-standards-critic`, and both `/code-review` sub-agents | session model |
+
+For one `/rn-radar` run, `--model <haiku|sonnet|opus>` chooses the `rn-radar-researcher` model: `/rn-radar --model sonnet`. Without it, the session model.
+
+On Claude Code, these flags win over `CLAUDE_CODE_SUBAGENT_MODEL`, but not when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` is also set. They do not change the main session. They are ignored, with a message, where the tool cannot choose the model per sub-agent or the work runs inline. A cheaper evaluator together with `--auto` weakens the only code review before yours.

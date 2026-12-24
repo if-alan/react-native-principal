@@ -1,12 +1,14 @@
 # Code review handoff
 
-`/rn-implement` Step 7, after the user answers `yes`. Load the `code-review` skill and follow it with:
+`/rn-implement` Step 7, after the user answers `yes`, or in auto mode. Load the `code-review` skill and follow it with:
 
 - Fixed point: `BASE_SHA`, or with `--post-impl` the base SHA printed by Post-impl scope step 2. Do not ask the user for it.
 - Spec source: `change_description` plus the scope statement and `SCOPE_IN` from the triage report. With `--post-impl`, none: the scope came from the same diff, so it is not a spec. Let the skill look for one or ask.
+- In auto mode: answer the skill's own questions as in **Code review** in `auto-mode.md` (same folder as this file), without asking the user.
 - Pre-existing changes: pass the `pre_dirty` list so the review names those files as pre-existing.
+- Model: start both sub-agents (Standards and Spec) with `evaluator_model` as the per-call model. When it is null, pass no model.
 
-The report is a list of leads. For each finding, recommend an answer (**What to fix now** in `findings.md`, same folder as this file) and ask `fix / intentional / defer`. Handle the answers as in `/rn-implement` Step 4:
+The report is a list of leads. For each finding, recommend an answer (**What to fix now** in `findings.md`, same folder as this file) and ask `fix / intentional / defer`; in auto mode, decide by the **Findings** table in `auto-mode.md`. Handle the answers as in `/rn-implement` Step 4:
 
 - `intentional` → Step 5.
 - `defer` → add it to `deferred_items` and write its row (Step 6).

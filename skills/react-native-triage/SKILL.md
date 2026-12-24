@@ -5,7 +5,7 @@ description: Triage gate for a React Native / Expo code change. Classifies the r
 
 # React Native Triage
 
-**Run triage when the user asks for triage or scope, or when a workflow such as `/rn-implement` or `/rn-scaffold` calls it.** When it runs, it is a gate, not an estimate: the output must be confirmed or adjusted before implementation begins.
+**Run triage when the user asks for triage or scope, or when a workflow such as `/rn-implement` or `/rn-scaffold` calls it.** When it runs, it is a gate, not an estimate: the output must be confirmed or adjusted before implementation begins. Only `/rn-implement` in auto mode may accept a report without asking, by the scope test in `references/auto-mode.md`.
 
 To run the full workflow (triage, implementation, critic, memories, optional code review), use `/rn-implement`. This skill alone stops after the triage report.
 
@@ -210,7 +210,7 @@ When the user says that a finding is intentional, read `references/memory-gate.m
 
 ### What to fix now
 
-For every finding from the critic or `/code-review`, read `references/findings.md` (in this skill's folder) now and recommend `fix` or `defer` by its rules; the user decides. If you cannot find it, STOP and say so.
+For every finding from the critic or `/code-review`, read `references/findings.md` (in this skill's folder) now and recommend `fix` or `defer` by its rules; the user decides (in the auto mode of `/rn-implement`, `references/auto-mode.md` does). If you cannot find it, STOP and say so.
 
 ---
 

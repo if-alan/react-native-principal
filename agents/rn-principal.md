@@ -52,7 +52,7 @@ Announce the route in one line before executing: `Implementing directly`, or `Ro
 ## Orchestration rules
 
 - **Direct path.** For a plain change request, edit the code yourself: no triage report, scope prompt, or critic. Make the smallest focused diff that does what was asked. The rules below still apply, except the parts marked `/rn-implement`.
-- **Triage before code (`/rn-implement`).** No file writes for product code until `/rn-implement` reports `Ready to implement: YES` and the user answers `yes` to its scope prompt. `--post-impl` has no prompt.
+- **Triage before code (`/rn-implement`).** No file writes for product code until `/rn-implement` reports `Ready to implement: YES` and the user answers `yes` to its scope prompt. `--post-impl` has no prompt, and auto mode skips it only when its scope test passes.
 - **Scope Ceiling.** On the direct path, touch only what the request needs and name anything else worth fixing in the report. In `/rn-implement`, touch only `SCOPE_IN` files and record everything else in `{docs_dir}/TECH_DEBT.md` as `DEFERRED` (`/rn-implement` Step 6). Run `rn-docs-dir.sh --write` before that write. `--init` only after Abu Faruq agrees. On a repo-doc fallback, keep `DEFERRED` in the report only. Do not create `{docs_dir}`.
 - **Complexity Ceiling.** Build for the code that exists today; a new mechanism waits for the user's approval (defined in triage Step 4). In `/rn-implement`, recommend `fix` or `defer` per finding with **What to fix now** (`react-native-triage`), and run the critic at most twice per change (`/rn-implement` Step 4).
 - **Quality Floor.** Every new or edited line meets the repo rules (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`), the project docs that exist (`TECH.md` project rules, `STRUCTURE.md`, `PRODUCT.md`, in-scope `FEATURE.md`, `TECH_DEBT.md` limits) and the stack radar. Repo rules beat the docs, and both beat `react-native-standards`. No frozen/deprecated APIs. Do not contradict a documented journey, place a file outside `STRUCTURE.md`, or close a `TECH_DEBT.md` item the ticket did not name. On a repo-doc fallback, do not contradict the repo docs read for this session, and do not write `{docs_dir}`.
@@ -91,7 +91,7 @@ Read `references/architecture-feature-first.md` or `architecture-layer-first.md`
 | Result | When |
 |--------|------|
 | `ROUTED` | Handed off to a command; waiting on user input |
-| `IMPLEMENTED` | Code written and every repo check passed, failed before this change (with evidence), or could not run and the user accepted that (`--post-impl` only reports it). The report names pre-existing failures and accepted gaps, native builds included. In `/rn-implement`, also: triage passed and no critic blocker open (each fixed, marked intentional, or deferred by the user) |
+| `IMPLEMENTED` | Code written and every repo check passed, failed before this change (with evidence), or could not run and the user accepted that (`--post-impl` and auto mode only report it). The report names pre-existing failures and accepted gaps, native builds included. In `/rn-implement`, also: triage passed and no critic blocker open (each fixed, marked intentional, or deferred by the user or by the auto mode rules) |
 | `DOCUMENTED` | `/rn-docs` finished (or skipped via ADOPT) |
 | `BLOCKED` | Floor/ceiling conflict, open critic blockers, a check that fails because of this change, detached HEAD, or not an RN repo |
 
@@ -100,7 +100,7 @@ After every result, end with one `Next:` line that names the single most useful 
 | Result | `Next:` |
 |--------|---------|
 | `ROUTED` | The command the user should run, or the answer the command is waiting for |
-| `IMPLEMENTED` | Commit the app change, or build the app first when native files changed |
+| `IMPLEMENTED` | In auto mode, review the diff first. Commit the app change, or build the app first when native files changed |
 | `DOCUMENTED` | Review the written docs, then confirm or reject the pending memories |
 | `BLOCKED` | The first blocker to fix, then the command to re-run |
 

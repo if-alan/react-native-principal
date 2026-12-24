@@ -2,7 +2,7 @@
 
 ## What to fix now
 
-For every finding from the critic or `/code-review`, recommend one answer; the user decides:
+For every finding from the critic or `/code-review`, recommend one answer; the user decides (in auto mode, the table in `auto-mode.md`, same folder as this file):
 
 - `fix`: it can happen with the code that exists today, and either it is serious (a security hole, data loss, a crash, a failed acceptance criterion, a failing check) or the fix is a local edit inside `SCOPE_IN` that adds no new mechanism.
 - `defer`: everything else. One `TECH_DEBT.md` row (`/rn-implement` Step 6), then move on.
@@ -11,7 +11,7 @@ A serious finding gets no `defer` option, with one exception: when its only fix 
 
 ## Handle the answers to a critic verdict
 
-`/rn-implement` Step 4, after the user answers. Answers may be mixed; handle them in this order:
+`/rn-implement` Step 4, after the user answers or auto mode decides. Answers may be mixed; handle them in this order:
 
 1. `intentional` → Step 5 for each item.
 2. `defer` → add it to `deferred_items`. Step 6 writes its row.

@@ -32,7 +32,7 @@ Record every command in `check_results` as one of:
 - `fail (pre-existing: <evidence>)`: only with evidence, else it is `fail (this change)`.
   - Lint: neither the failing file nor the lint config is touched by this change.
   - Types or tests: the same failure on the base SHA, or the user confirms it. Check the base in a temporary `git worktree add --detach <temp dir outside the repo> <base SHA>` with this checkout's `node_modules` symlinked in. That is valid only when `package.json` and the lockfile are the same in both. Afterwards remove the symlink, then `git worktree remove` the folder.
-- `not run (<reason>)`: ask the user to run it and share the result, or to accept the gap. With `--post-impl`, only record it.
+- `not run (<reason>)`: ask the user to run it and share the result, or to accept the gap. With `--post-impl` or in auto mode, only record it.
 
 **Native changes** (`ios/`, `android/`, `Podfile`, config plugins or permissions in `app.json` / `app.config.*`, a dependency with native code): lint, types, and Jest do not cover them. Add one entry, `native build (iOS)` / `native build (Android)`, for each platform the change affects. It is `not run (<native files>; no build was made)` unless you really built and ran that platform.
 
