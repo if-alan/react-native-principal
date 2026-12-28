@@ -26,7 +26,7 @@ Create a missing file from `react-native-docs/templates/MEMORIES.md`, and replac
 | M-NNN | YYYY-MM-DD | <scope glob> | deliberate-deviation | confirmed | <one-line description> | <file:line> |
 ```
 
-Memories are the single store of intent: do not copy the entry into `TECH.md`. This prevents the same item from being re-flagged in future triage sessions. `/rn-implement` Step 8 publishes the docs; do not commit here.
+Memories are the single store of intent: do not copy the entry into `TECH.md`. This prevents the same item from being re-flagged in future triage sessions. `/rn-implement` Step 9 publishes the docs; do not commit here.
 
 ## Rule vs code entry
 

@@ -1,13 +1,14 @@
 ---
 name: react-native-triage
 description: Triage gate for a React Native / Expo code change. Classifies the request, establishes scope, maps the blast radius, applies the Scope Ceiling, Complexity Ceiling, and Quality Floor, and outputs SCOPE_IN / SCOPE_OUT / DEFERRED before any code is written. Use when the user asks for triage or scope, or when a workflow such as /rn-implement or /rn-scaffold calls it.
+model: opus
 ---
 
 # React Native Triage
 
 **Run triage when the user asks for triage or scope, or when a workflow such as `/rn-implement` or `/rn-scaffold` calls it.** When it runs, it is a gate, not an estimate: the output must be confirmed or adjusted before implementation begins. Only `/rn-implement` in auto mode may accept a report without asking, by the scope test in `references/auto-mode.md`.
 
-To run the full workflow (triage, implementation, critic, memories, optional code review), use `/rn-implement`. This skill alone stops after the triage report.
+To run the full workflow (triage, implementation, critic, memories, optional code review, acceptance criteria), use `/rn-implement`. This skill alone stops after the triage report.
 
 Resolve the docs folder and follow the **Docs standard** below before this skill's steps.
 

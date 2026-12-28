@@ -29,7 +29,7 @@ IF `scaffold_type` or `scaffold_name` is missing:
 ## Step 1 — Load skills and detect architecture
 
 1. Load: `react-native-standards/SKILL.md`
-2. Load: `react-native-triage/SKILL.md`
+2. Read `react-native-triage/SKILL.md` as a plain file, not with the Skill tool: its `model:` frontmatter could override this session's model.
 3. Load `react-native-docs/SKILL.md` and follow the **Docs standard** in `react-native-triage/SKILL.md`: resolve `{docs_dir}` (it says when to STOP), say which branch you are reading, and read the repo rules (every mode, kept as `repo_rules_paths` for the critic). Do not create a docs branch before a memory or tech-debt row needs one.
 4. Follow **Working standard**, including **When the standard set is absent**. If the set exists, read whichever of these exist: `{docs_dir}/PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`. Name missing ones in one line and continue. If `--feature` is set, also read `{docs_dir}/units/src/features/{feature_name}/FEATURE.md` and `MEMORIES.md` when they exist. Do not read unrelated units. If the user declines the standard set, remember `repo_docs_paths` for the critic and do not write `{docs_dir}`.
 5. Detect architecture: check `src/features/` vs `src/` top-level directories. IF `arch_override` is set, use it. Read the matching `react-native-standards/references/architecture-*.md`.

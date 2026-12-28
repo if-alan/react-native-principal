@@ -2,6 +2,7 @@
 name: rn-implementer
 description: Implements the approved SCOPE_IN of a React Native / Expo change, applies critic and review fixes, and runs the repo's configured checks. Spawned by /rn-implement Step 3. Never widens scope and never writes project docs.
 disallowedTools: Agent
+model: haiku
 skills: [react-native-standards, react-native-triage]
 invoked_by: [commands/rn-implement.md (implement, fix, checks)]
 returns: DONE | NEEDS_INPUT | BLOCKED
@@ -31,7 +32,7 @@ triage_report:       {the approved report, or the scope derived from git with ch
 design_elements:     {element table from triage; null without a design link}
 base_sha:            {HEAD before the first edit, or null}
 pre_dirty:           {files already changed before this run, or null}
-fixes:               {fix mode: the findings the user chose to fix, as file:line + issue; else null}
+fixes:               {fix mode: the findings to fix, as file:line + issue, or unmet acceptance criteria, as criterion + what is missing; else null}
 post_impl:           true | false
 user_answers:        {answers to your questions, or null}
 previous_result:     {your last result, when this is a re-run; or null}

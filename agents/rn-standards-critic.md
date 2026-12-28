@@ -2,6 +2,7 @@
 name: rn-standards-critic
 description: Reviews a proposed React Native / Expo implementation diff or scaffold file set against the project's standards and the stack radar, and returns a structured verdict before code is committed or written. Invoked by /rn-implement after implementation and by /rn-scaffold before scaffold files are written.
 tools: Read, Grep, Glob
+model: opus
 readonly: true
 invoked_by: [commands/rn-implement.md (post-implementation gate), commands/rn-scaffold.md (pre-write gate)]
 returns: APPROVED | APPROVED_WITH_WARNINGS | BLOCKED

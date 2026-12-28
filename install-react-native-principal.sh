@@ -2,8 +2,14 @@
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
 # Codex, Gemini CLI, Gemini.app upload zips, and Claude Desktop upload zips.
 # Codex, Gemini CLI, and Gemini.app get the skills and commands only (no sub-agents or hooks).
-# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--uninstall [--dry-run]]
+# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--uninstall [--dry-run]]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
+#
+# --orchestrator / --analyzer / --implementer / --reviewer <haiku|sonnet|opus|default>  (Claude Code only)
+#   Permanent models, one per role, saved in ~/.config/ai-kit/react-native-principal-models and reused by
+#   later runs. orchestrator: /rn-implement. analyzer: rn-triage-analyzer. implementer:
+#   rn-implementer. reviewer: rn-standards-critic (/code-review follows the critic).
+#   Files with a setting are installed as copies. `default` goes back to the repo's symlink.
 #
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
@@ -13,7 +19,8 @@
 #   Hook:     detect-rn-context (UserPromptSubmit / sessionStart / chat.message / PreInvocation)
 #
 # Strategy:
-#   Claude + Cursor — symlinks (source of truth stays in this repo)
+#   Claude          — symlinks (source of truth stays in this repo); copies for files with a model setting
+#   Cursor          — skill/command symlinks; agents are copies with the `model:` line removed
 #   opencode        — copies with rewritten frontmatter (mode: subagent for agents)
 #   Antigravity     — plugin bundle (~/.gemini/config/plugins/react-native-principal) with symlinked skills,
 #                     slash-command skills, native-tool agent frontmatter, and PreInvocation hook
@@ -26,6 +33,26 @@ TARGET="all"
 UNINSTALL=false
 DRY_RUN=false
 DOCS_ROOT_ARG=""
+
+# Permanent model per role. FLAG_<role>: this run's flag. MODEL_<role>: the model to install.
+MODEL_ROLES="orchestrator analyzer implementer reviewer"
+MODEL_FLAGS="--orchestrator, --analyzer, --implementer, --reviewer"
+MODEL_FLAGS_USED=false
+for role in $MODEL_ROLES; do
+    printf -v "FLAG_$role" '%s' ""
+    printf -v "MODEL_$role" '%s' ""
+done
+
+# $1 = --<role>, $2 = its value.
+set_model_flag() {
+    case "$2" in
+        haiku|sonnet|opus|default) ;;
+        *) echo "Invalid $1 '$2' (use haiku|sonnet|opus|default)" >&2; exit 1 ;;
+    esac
+    printf -v "FLAG_${1#--}" '%s' "$2"
+    MODEL_FLAGS_USED=true
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --target=*) TARGET="${1#*=}" ;;
@@ -43,10 +70,15 @@ while [ $# -gt 0 ]; do
                 exit 1
             fi
             ;;
+        --orchestrator=*|--analyzer=*|--implementer=*|--reviewer=*) set_model_flag "${1%%=*}" "${1#*=}" ;;
+        --orchestrator|--analyzer|--implementer|--reviewer)
+            set_model_flag "$1" "${2:-}"
+            shift
+            ;;
         --uninstall) UNINSTALL=true ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help)
-            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--uninstall [--dry-run]]"
+            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--uninstall [--dry-run]]"
             exit 0
             ;;
         *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all and optional --docs-root <path>)" >&2; exit 1 ;;
@@ -87,6 +119,27 @@ has_target() {
     return 1
 }
 
+if $MODEL_FLAGS_USED; then
+    if $UNINSTALL; then
+        echo "Model flags ($MODEL_FLAGS) cannot be used with --uninstall" >&2
+        exit 1
+    fi
+    if ! has_target claude; then
+        echo "Model flags ($MODEL_FLAGS) only apply to the claude target (got --target $TARGET)" >&2
+        exit 1
+    fi
+fi
+
+# ── Permanent model settings (Claude Code only) ──────────────────────────────
+MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-models"
+# A pristine copy of each file generated for a setting: tells ours from a hand edit.
+MODEL_COPIES_DIR="$HOME/.config/ai-kit/react-native-principal-copies"
+
+# True when $2 is still exactly what was generated for $1 (path under ~/.claude).
+model_copy_unchanged() {
+    [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$MODEL_COPIES_DIR/$1" "$2"
+}
+
 docs_config_file() {
     printf '%s/rn-principal/docs-root\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
 }
@@ -102,9 +155,20 @@ UNINSTALL_HOOKS=(
 
 # The docs folder setting and its write permissions. The docs themselves are never touched.
 uninstall_extra() {
-    local config docs_root dir
+    local config docs_root dir copy
     uninstall_rn_triage_command
     if has_target antigravity; then unlink_t3_antigravity_plugins; fi
+    # Model copies and the saved choice must be removed even when the docs config
+    # is already gone: the docs-config check below returns early.
+    if has_target claude; then
+        if [ -f "$MODELS_FILE" ]; then uninstall_remove "$MODELS_FILE"; fi
+        if ! $DRY_RUN && [ -d "$MODEL_COPIES_DIR" ]; then
+            for copy in "$MODEL_COPIES_DIR"/*/*; do
+                rm -f "$copy"
+            done
+            rmdir "$MODEL_COPIES_DIR"/* "$MODEL_COPIES_DIR" 2>/dev/null || true
+        fi
+    fi
     config="$(docs_config_file)"
     if uninstall_gone "$config"; then return 0; fi
     docs_root="$(sed -n '1p' "$config" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -199,6 +263,19 @@ uninstall_rn_triage_command() {
         [ -n "$p" ] || continue
         if ! uninstall_gone "$p"; then uninstall_remove "$p"; fi
     done < <(stale_rn_triage_files)
+}
+
+# A model copy differs from the reference run's symlink, so it is matched and removed here.
+uninstall_held() {
+    case "$1" in
+        .claude/agents/*|.claude/commands/*)
+            if model_copy_unchanged "${1#.claude/}" "$HOME/$1"; then
+                uninstall_remove "$HOME/$1"
+                return 0
+            fi
+            ;;
+    esac
+    return 1
 }
 
 # T3 Code runs Antigravity with its own profile, which reads plugins only from <profile>/config/plugins.
@@ -554,6 +631,137 @@ body_of() {
          {print}' "$1"
 }
 
+# Copy an agent to a non-Claude target with its `model:` frontmatter line removed.
+# Claude aliases (sonnet, haiku) are not valid in other tools, so the copy lets each
+# tool use its own default model. Idempotent: skips when content is unchanged, and
+# removes a stale symlink first so the write never reaches the repo source.
+ensure_agent_copy_without_model() {
+    local source="$1"
+    local target="$2"
+    local pad="${3:-}"
+    local tmp
+    tmp="$(mktemp)"
+    awk 'NR==1 && $0=="---" {infm=1; print; next}
+         infm==1 && $0=="---" {infm=0; print; next}
+         infm==1 && /^model:/ {next}
+         {print}' "$source" > "$tmp"
+
+    mkdir -p "$(dirname "$target")"
+    if [ -L "$target" ]; then
+        rm "$target"
+    fi
+    if [ -f "$target" ] && cmp -s "$tmp" "$target"; then
+        rm -f "$tmp"
+        echo "${pad}Already up to date, skipping."
+        return 0
+    fi
+    if [ -e "$target" ]; then
+        local backup="${target}.bak-${STAMP}"
+        echo "${pad}Backing up existing file/dir → $backup"
+        mv "$target" "$backup"
+    fi
+    mv "$tmp" "$target"
+    echo "${pad}Written copy without model line → $target"
+}
+
+# Read the saved models. Parsed, never sourced: unknown lines and values are ignored.
+load_model_settings() {
+    local key value
+    if [ ! -f "$MODELS_FILE" ]; then return 0; fi
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        case "$value" in
+            haiku|sonnet|opus) ;;
+            *) echo "    WARNING: ignoring '$key=$value' in $MODELS_FILE"; continue ;;
+        esac
+        case "$key" in
+            orchestrator|analyzer|implementer|reviewer) printf -v "MODEL_$key" '%s' "$value" ;;
+        esac
+    done < "$MODELS_FILE"
+}
+
+# Print <role>=<model> for each role with a setting.
+list_model_settings() {
+    local role var
+    for role in $MODEL_ROLES; do
+        var="MODEL_$role"
+        if [ -n "${!var}" ]; then echo "$role=${!var}"; fi
+    done
+}
+
+# Save the current models; no file when every role uses the repo default.
+write_model_settings() {
+    local settings
+    settings="$(list_model_settings)"
+    if [ -z "$settings" ]; then
+        rm -f "$MODELS_FILE"
+        return 0
+    fi
+    mkdir -p "$(dirname "$MODELS_FILE")"
+    printf '%s\n' "$settings" > "$MODELS_FILE"
+}
+
+# Apply this run's flags over the saved models and save the result.
+save_model_settings() {
+    local role var
+    if ! $MODEL_FLAGS_USED; then return 0; fi
+    for role in $MODEL_ROLES; do
+        var="FLAG_$role"
+        if [ -n "${!var}" ]; then printf -v "MODEL_$role" '%s' "${!var#default}"; fi
+    done
+    write_model_settings
+}
+
+# Install one Claude agent or command ($1 = path under the repo and under ~/.claude).
+# Without a model for it: a symlink. With one: a copy with the `model:` line replaced.
+# Our own unchanged copy is replaced without a backup; anything else is backed up.
+ensure_claude_file() {
+    local rel="$1"
+    local pad="${2:-}"
+    local source="$SCRIPT_DIR/$rel"
+    local target="$HOME/.claude/$rel"
+    local record="$MODEL_COPIES_DIR/$rel"
+    local model="" tmp
+
+    case "$rel" in
+        commands/rn-implement.md) model="$MODEL_orchestrator" ;;
+        agents/rn-triage-analyzer.md) model="$MODEL_analyzer" ;;
+        agents/rn-implementer.md) model="$MODEL_implementer" ;;
+        agents/rn-standards-critic.md) model="$MODEL_reviewer" ;;
+    esac
+
+    if [ -z "$model" ]; then
+        if model_copy_unchanged "$rel" "$target"; then rm "$target"; fi
+        ensure_symlink "$source" "$target" "$pad"
+        rm -f "$record"
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$target")" "$(dirname "$record")"
+    tmp="$(mktemp)"
+    awk -v model="$model" '
+        NR==1 && $0=="---" {infm=1; print; next}
+        infm==1 && $0=="---" {infm=0; if (!done) print "model: " model; print; next}
+        infm==1 && /^model:/ {print "model: " model; done=1; next}
+        {print}' "$source" > "$tmp"
+    chmod 644 "$tmp"
+
+    if [ -L "$target" ]; then
+        rm "$target"
+    elif [ -f "$target" ] && cmp -s "$tmp" "$target"; then
+        if ! cmp -s "$tmp" "$record"; then cp "$tmp" "$record"; fi
+        rm -f "$tmp"
+        echo "${pad}Already up to date (model: $model), skipping."
+        return 0
+    elif [ -e "$target" ] && ! model_copy_unchanged "$rel" "$target"; then
+        local backup="${target}.bak-${STAMP}"
+        echo "${pad}Backing up existing file/dir → $backup"
+        mv "$target" "$backup"
+    fi
+    cp "$tmp" "$record"
+    mv "$tmp" "$target"
+    echo "${pad}Written copy with model: $model."
+}
+
 # rn-implement for tools with no command files (Antigravity, Claude Desktop, Gemini.app): the command
 # body with the triage standard appended, so its "load react-native-triage" steps resolve. The
 # references sit in this skill's own folder, so their paths are rewritten.
@@ -643,6 +851,14 @@ echo ""
 # ──────────────────────────────────────────────────────────────────────────────
 install_claude() {
     local CLAUDE_DIR="$HOME/.claude"
+    local models
+
+    load_model_settings
+    save_model_settings
+    models="$(list_model_settings)"
+    if [ -n "$models" ]; then
+        echo "==> [claude] Permanent models: ${models//$'\n'/ } (other roles: repo default)"
+    fi
 
     echo "==> [claude] Installing skills..."
     for skill in react-native-standards react-native-triage react-native-docs; do
@@ -654,14 +870,14 @@ install_claude() {
     mkdir -p "$CLAUDE_DIR/agents"
     for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CLAUDE_DIR/agents/$agent.md"
-        ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CLAUDE_DIR/agents/$agent.md" "      "
+        ensure_claude_file "agents/$agent.md" "      "
     done
 
     echo "==> [claude] Installing commands..."
     mkdir -p "$CLAUDE_DIR/commands"
     for cmd in rn rn-implement rn-docs rn-scaffold rn-radar; do
         echo "    → $CLAUDE_DIR/commands/$cmd.md"
-        ensure_symlink "$SCRIPT_DIR/commands/$cmd.md" "$CLAUDE_DIR/commands/$cmd.md" "      "
+        ensure_claude_file "commands/$cmd.md" "      "
     done
 
     echo "==> [claude] Installing hook script..."
@@ -730,7 +946,7 @@ install_cursor() {
     mkdir -p "$CURSOR_DIR/agents"
     for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
-        ensure_symlink "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
+        ensure_agent_copy_without_model "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
     done
 
     echo "==> [cursor] Installing commands..."
@@ -857,7 +1073,8 @@ install_opencode() {
 // session/prompt.ts). The public events list omits it; keep this event while
 // that trigger exists.
 // Kill switch: export RN_AGENT_DISABLED=1
-const RN_RE = /react.native|\bexpo\b|metro|hermes|eas.build|eas.update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist/i
+const RN_STRONG_RE = /react.native|\bexpo\b|expo.router|eas.build|eas.update|nativewind|turbomodule|flashlist|legendlist/i
+const RN_WEAK_RE = /\bmetro\b|\bhermes\b|\bjsi\b|\bfabric\b|mmkv|reanimated|navigation.*screen|screen.*navigation/i
 
 export const RnContextPlugin = async () => {
   return {
@@ -868,7 +1085,10 @@ export const RnContextPlugin = async () => {
           .filter((p) => p.type === "text")
           .map((p) => p.text ?? "")
           .join("\n")
-        if (!text || !RN_RE.test(text)) return
+        // Strong keywords always match. Weak keywords match too: this plugin
+        // only sees the chat.message payload, which does not include a project
+        // directory, so it cannot suppress weak keywords in native/Flutter trees.
+        if (!text || (!RN_STRONG_RE.test(text) && !RN_WEAK_RE.test(text))) return
         output.parts.push({
           type: "text",
           text: "SYSTEM NOTE [Principal React Native Engineer]: Load skill react-native-standards. From the project root, run react-native-docs/scripts/rn-docs-dir.sh --read and use its docs_dir. Read {docs_dir}/PRODUCT.md, STRUCTURE.md, TECH.md, MEMORIES.md, and TECH_DEBT.md when they exist — they beat the skills. Missing files do not block. Also read unit FEATURE.md and MEMORIES.md that apply to files you touch. Do not scan every unit. If none of that set exists and the app has other docs, offer once to create it with /rn-docs. If he declines, those repo docs beat the skills for this session and you do not write agent docs. Do not write agent docs into the app repo.",

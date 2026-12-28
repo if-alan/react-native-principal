@@ -2,6 +2,7 @@
 name: rn-triage-analyzer
 description: Runs the seven-step react-native-triage gate for one React Native / Expo change and returns the triage report, the docs that apply, and any question only the user can answer. Read-only. Spawned by /rn-implement Step 2.
 disallowedTools: Write, Edit, NotebookEdit, Agent
+model: sonnet
 readonly: true
 skills: [react-native-standards, react-native-triage]
 invoked_by: [commands/rn-implement.md (triage)]

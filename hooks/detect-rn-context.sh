@@ -7,7 +7,9 @@
 #      react-native-standards and read the project docs.
 #      Cursor sessionStart: inject when the workspace is an RN project. There is
 #      no prompt yet, so keyword matching does not run.
-#   2. If the stack radar is stale (older than review_interval_days), append a
+#   2. Strong RN keywords always fire. Weak keywords are ignored when the working
+#      directory is a native Android Gradle project or a Flutter project.
+#   3. If the stack radar is stale (older than review_interval_days), append a
 #      nudge to run /rn-radar.
 #
 # Output dialects:
@@ -18,6 +20,7 @@
 #
 # Cursor user hooks run with cwd ~/.cursor, and Antigravity hooks run with cwd
 # set to the plugin folder, so both inspect workspace paths from the payload.
+# Antigravity never inspects ".".
 #
 # Kill switch: export RN_AGENT_DISABLED=1
 # Idempotent: safe to run multiple times.
@@ -99,19 +102,83 @@ fi
 # ── Detect RN context ─────────────────────────────────────────────────────────
 IS_RN_PROMPT=false
 IS_RN_PROJECT=false
+IN_NATIVE_OR_FLUTTER=false
 
 package_is_rn() {
     local dir="$1"
     [ -n "$dir" ] && [ -f "$dir/package.json" ] && grep -q '"react-native"' "$dir/package.json" 2>/dev/null
 }
 
-# Nearest RN project at $1 or above it: at most 6 levels up, stopping at / or $HOME.
+package_is_flutter() {
+    local dir="$1"
+    [ -n "$dir" ] && [ -f "$dir/pubspec.yaml" ] && grep -qE '^[[:space:]]*flutter:' "$dir/pubspec.yaml" 2>/dev/null
+}
+
+dir_has_native_android_markers() {
+    local dir="$1"
+    [ -n "$dir" ] && [ -d "$dir" ] || return 1
+    if [ ! -f "$dir/settings.gradle.kts" ] && [ ! -f "$dir/settings.gradle" ] && [ ! -f "$dir/build.gradle.kts" ] && [ ! -f "$dir/build.gradle" ]; then
+        return 1
+    fi
+    if [ -f "$dir/app/src/main/AndroidManifest.xml" ] || [ -f "$dir/src/main/AndroidManifest.xml" ]; then
+        return 0
+    fi
+    local f
+    for f in \
+        "$dir/build.gradle.kts" \
+        "$dir/build.gradle" \
+        "$dir/app/build.gradle.kts" \
+        "$dir/app/build.gradle" \
+        "$dir/gradle/libs.versions.toml"; do
+        if [ -f "$f" ] && grep -qE 'com\.android\.(application|library)|android\.application|androidApplication|agp' "$f" 2>/dev/null; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Walk upward from $1 until / or $HOME. Prints rn|flutter|native|none.
+# An RN package.json on a parent wins, so android/ inside an RN app stays RN.
+# A Flutter pubspec on a parent wins over a nested android/ Gradle folder.
+classify_workspace() {
+    local start="$1"
+    local cur
+    local found_flutter=false
+    local found_native=false
+    [ -n "$start" ] && [ -d "$start" ] || { printf 'none\n'; return 0; }
+    cur="$(cd "$start" && pwd -P)" || { printf 'none\n'; return 0; }
+    while true; do
+        if package_is_rn "$cur"; then
+            printf 'rn\n'
+            return 0
+        fi
+        if package_is_flutter "$cur"; then
+            found_flutter=true
+        fi
+        if dir_has_native_android_markers "$cur"; then
+            found_native=true
+        fi
+        if [ "$cur" = "/" ] || [ "$cur" = "$HOME" ]; then
+            break
+        fi
+        cur="$(dirname "$cur")"
+    done
+    if [ "$found_flutter" = true ]; then
+        printf 'flutter\n'
+    elif [ "$found_native" = true ]; then
+        printf 'native\n'
+    else
+        printf 'none\n'
+    fi
+}
+
+# Nearest RN project at $1 or above it, stopping at / or $HOME.
 find_rn_root() {
     local start="$1"
-    local cur depth=0
+    local cur
     [ -n "$start" ] && [ -d "$start" ] || return 1
     cur="$(cd "$start" && pwd -P)" || return 1
-    while [ "$depth" -le 6 ]; do
+    while true; do
         if package_is_rn "$cur"; then
             printf '%s\n' "$cur"
             return 0
@@ -120,33 +187,58 @@ find_rn_root() {
             return 1
         fi
         cur="$(dirname "$cur")"
-        depth=$((depth + 1))
     done
-    return 1
 }
 
-# Keyword match in prompt. sessionStart has no prompt yet.
-if [ "$SESSION_START" = false ]; then
-    RN_KEYWORDS='react.native|(^|[^[:alnum:]_])expo($|[^[:alnum:]_])|metro|hermes|eas build|eas update|nativewind|reanimated|navigation.*screen|screen.*navigation|expo.router|turbomodule|fabric|jsi|mmkv|flashlist|legendlist'
-    if printf '%s' "$PROMPT" | grep -qiE "$RN_KEYWORDS"; then
-        IS_RN_PROMPT=true
-    fi
-fi
+inspect_start() {
+    local start="$1"
+    local kind
+    [ -n "$start" ] || return 0
+    kind="$(classify_workspace "$start")"
+    case "$kind" in
+        rn)
+            if [ "$IS_RN_PROJECT" = false ]; then
+                RN_ROOT="$(find_rn_root "$start" || true)"
+                if [ -n "$RN_ROOT" ]; then
+                    IS_RN_PROJECT=true
+                fi
+            fi
+            ;;
+        flutter|native)
+            IN_NATIVE_OR_FLUTTER=true
+            ;;
+    esac
+}
 
-# Project root detection: Antigravity hook cwd is the plugin dir, so prefer payload cwd/workspacePaths.
+# Project root detection first. Antigravity hook cwd is the plugin dir, so do not
+# inspect "."; use payload cwd or workspacePaths.
 RN_ROOT=""
-if [ "$DIALECT" != "antigravity" ] && RN_ROOT="$(find_rn_root ".")"; then
-    IS_RN_PROJECT=true
-elif [ -n "$CWD_VAL" ] && RN_ROOT="$(find_rn_root "$CWD_VAL")"; then
-    IS_RN_PROJECT=true
-elif [ -n "$INPUT" ] && command -v jq &>/dev/null; then
+if [ "$DIALECT" != "antigravity" ]; then
+    inspect_start "."
+fi
+if [ "$IS_RN_PROJECT" = false ] && [ -n "$CWD_VAL" ]; then
+    inspect_start "$CWD_VAL"
+fi
+if [ "$IS_RN_PROJECT" = false ] && [ -n "$INPUT" ] && command -v jq &>/dev/null; then
     while IFS= read -r root; do
         [ -n "$root" ] || continue
-        if RN_ROOT="$(find_rn_root "$root")"; then
-            IS_RN_PROJECT=true
+        inspect_start "$root"
+        if [ "$IS_RN_PROJECT" = true ]; then
             break
         fi
     done < <(printf '%s' "$INPUT" | jq -r '(.workspacePaths // .workspace_roots // [])[]? // empty' 2>/dev/null || true)
+fi
+
+# Keyword match after project-root detection. sessionStart has no prompt yet.
+# Strong keywords stay active even inside a native Android or Flutter project.
+if [ "$SESSION_START" = false ]; then
+    RN_STRONG='react.native|(^|[^[:alnum:]_])expo($|[^[:alnum:]_])|expo.router|eas build|eas update|nativewind|turbomodule|flashlist|legendlist'
+    RN_WEAK='(^|[^[:alnum:]_])metro($|[^[:alnum:]_])|(^|[^[:alnum:]_])hermes($|[^[:alnum:]_])|(^|[^[:alnum:]_])jsi($|[^[:alnum:]_])|(^|[^[:alnum:]_])fabric($|[^[:alnum:]_])|mmkv|reanimated|navigation.*screen|screen.*navigation'
+    if printf '%s' "$PROMPT" | grep -qiE "$RN_STRONG"; then
+        IS_RN_PROMPT=true
+    elif [ "$IN_NATIVE_OR_FLUTTER" = false ] && printf '%s' "$PROMPT" | grep -qiE "$RN_WEAK"; then
+        IS_RN_PROMPT=true
+    fi
 fi
 
 # No signal — exit cleanly

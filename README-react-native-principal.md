@@ -62,7 +62,7 @@ Always pass the mode flag. Without one, `/rn-docs` guesses from the contents of 
 
 A plain request ("fix X", "add Y") is implemented directly: smallest focused diff, project standards and docs, the repo's real checks, no triage report or critic. The agent still asks before it adds a new mechanism.
 
-The full workflow is opt-in. Run `/rn-implement "<ticket>"` or ask for triage, and the ticket follows this loop: the triage report, you confirm, implementation of `SCOPE_IN` only (built for the code that exists today) + the repo's own checks that must pass, an `rn-standards-critic` verdict (at most two runs per change), your answer per finding, then memories and tech debt.
+The full workflow is opt-in. Run `/rn-implement "<ticket>"` or ask for triage, and the ticket follows this loop: the triage report, you confirm, implementation of `SCOPE_IN` only (built for the code that exists today) + the repo's own checks that must pass, an `rn-standards-critic` verdict (at most two runs per change), your answer per finding, memories and tech debt, an optional `/code-review`, then a check of each acceptance criterion.
 
 In that workflow, the agent stops and waits for your decision when (`--auto`, below, skips some of these):
 
@@ -75,6 +75,7 @@ In that workflow, the agent stops and waits for your decision when (`--auto`, be
 - `/code-review` can start (`yes` or `no`)
 - the docs need a decision: creating the standard set when the app has other docs, choosing the docs folder, or creating the docs repo
 - a proposed memory needs confirmation
+- an acceptance criterion is not met (`do now` or `leave open`), or only you can confirm it (`confirmed` or `leave open`)
 
 Code already written: `/rn-implement --post-impl`. New files: `/rn-scaffold`.
 
@@ -90,27 +91,29 @@ Code already written: `/rn-implement --post-impl`. New files: `/rn-scaffold`.
 | Check that could not run | Recorded as a gap in the report. A native build that was not run is one gap per platform (iOS, Android), never a pass |
 | Critic and `/code-review` findings | The agent applies its own `fix` or `defer` recommendation. It never chooses `intentional` |
 | `/code-review` | Always runs, unless a skip condition applies |
+| Acceptance criteria | An unmet one is fixed once when the fix fits the scope. One that needs a manual check stays open and is listed. Ticking `met` boxes in the tracker is allowed |
 | Docs setup | Not offered. The agent does not ask for a docs folder or create a docs repo. It works from the app's own docs, or from the skills when there are none |
 | Docs writes | With a docs repo, tech debt is written as usual, except when the app's own docs are the standard for the run. Otherwise it stays in the report, with the reason |
 | Docs publishing | Never committed or pushed, whatever `RN_DOCS_AUTO_PUBLISH` says. The report lists the docs folder, the files, and how to publish them after your review |
-| Still asks you | A missing or unknown `--executor` or `--evaluator` value, a missing ticket, any other question from triage or implementation, a new mechanism, widening scope, a failing check it cannot fix in scope, a serious finding it cannot fix in scope, a serious blocker still open after the second critic run, a failed worker, and every memory |
+| Still asks you | A missing or unknown `--analyzer`, `--implementer`, or `--reviewer` value, a typed `--executor`, `--evaluator`, or `--orchestrator`, a missing ticket, any other question from triage or implementation, a new mechanism, widening scope, a failing check it cannot fix in scope, a serious finding or unmet acceptance criterion it cannot fix in scope, a serious blocker still open after the second critic run, a failed worker, and every memory |
 | Still stops | A detached HEAD, and every other stop |
-| Final report | Lists the automatic decisions, checks not run, fixes no reviewer saw, possible intentional findings, and docs not written or not committed. Nothing is committed |
+| Final report | Lists the automatic decisions, checks not run, fixes no reviewer saw, acceptance-criteria decisions, possible intentional findings, and docs not written or not committed. Nothing is committed |
 
 With `--post-impl --auto`, there is no scope question to skip: `--auto` applies to docs, checks, findings, and `/code-review`, whose Spec review is skipped when no spec is found.
 
-`--executor <model>` and `--evaluator <model>` choose the sub-agent models for one run: `/rn-implement --executor haiku --evaluator sonnet "<ticket>"`. Values: `haiku`, `sonnet`, `opus`. Use one or both, with or without the other flags. [Subagent model](#subagent-model) lists which sub-agents each one covers.
+`--analyzer <model>`, `--implementer <model>`, and `--reviewer <model>` choose the sub-agent models for one run: `/rn-implement --implementer sonnet --reviewer opus "<ticket>"`. Values: `haiku`, `sonnet`, `opus`. Use any of them, with or without the other flags. The [Models](#models) section lists what each one covers.
 
 What `/rn-implement` does when you run it:
 
 1. Classifies the request (bugfix / feature / refactor / migration / new project or module / docs-only)
-2. Establishes scope from the ticket — anything outside is `SCOPE_OUT`
+2. Establishes scope from the ticket (fetched from the tracker when you give an ID or URL) — anything outside is `SCOPE_OUT`
 3. Maps the blast radius: files touched, importers, routes, query keys, persisted state, tests, and native config. With a design link, the report lists every screen element with an ID, marked `IN` or `OUT` with a reason; after implementation each `IN` element is compared with the code, and the critic blocks a missing or different one
 4. Applies **Scope Ceiling** (do not widen beyond blast radius), **Complexity Ceiling** (no new mechanism or extension point without your approval), and **Quality Floor** (every new line meets current standard)
 5. Runs the **time-bomb guard** — refuses any new frozen/deprecated API even when it is the fastest path
 6. Reads the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.claude/rules/`), whether or not project docs exist. They beat everything below and are always passed to the critic. Then reads the project docs that exist (`PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, `TECH_DEBT.md`), then unit `FEATURE.md` and memories that apply to the blast radius. Those docs beat the skills. A missing file does not block the ticket. If none of that set exists and the app has other docs, the agent offers once to create it (not in auto mode). Without it, those repo docs are the standard for the session and nothing is written outside the app. Confirmed memories skip known intentional deviations
 7. After implementation, runs the scripts `package.json` defines (a failure this change caused is fixed first), then invokes `rn-standards-critic` for a verdict, at most twice per change
-8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write), then commits and pushes them in the docs repo (in auto mode, leaves them uncommitted). A tech-debt row the change fixed moves to Resolved entries. Skips those writes when you declined the standard doc set, or when auto mode runs without it or without a docs repo
+8. Writes `confirmed` memories and TECH_DEBT entries as needed (creates those files on first write). A tech-debt row the change fixed moves to Resolved entries. Skips those writes when you declined the standard doc set, or when auto mode runs without it or without a docs repo
+9. Checks each acceptance criterion of the ticket against the final code (`met`, `unmet`, or `manual`, with evidence) and ticks the `met` ones, and the `manual` ones you confirm, in the tracker. It changes nothing else in the ticket. Skipped when there are no criteria. Then commits and pushes the docs repo (in auto mode, leaves them uncommitted)
 
 ## 4. Keep the stack current
 
@@ -176,7 +179,7 @@ flowchart TD
 | Skill | Contents | Loaded by |
 |-------|----------|-----------|
 | `react-native-standards` | Architecture, stack defaults, clean code, state, performance, testing | `rn-principal` (preloaded), `/rn-implement`, `/rn-docs`, `/rn-scaffold` |
-| `react-native-triage` | Seven-step gate, time-bomb guard, and Escape Hatch. `references/` holds the parts read only when needed: `--post-impl` scope, unit docs, repo-doc fallback, Escape Hatch message, findings, memory gate, DEFERRED entries, design source, Checks, auto mode, and the `/code-review` handoff | `rn-principal` (preloaded), `/rn-implement`, `/rn-scaffold` (steps 1–4) |
+| `react-native-triage` | Seven-step gate, time-bomb guard, and Escape Hatch. `references/` holds the parts read only when needed: `--post-impl` scope, unit docs, repo-doc fallback, Escape Hatch message, findings, memory gate, DEFERRED entries, design source, Checks, acceptance criteria, auto mode, and the `/code-review` handoff | `rn-principal` (preloaded), `/rn-implement`, `/rn-scaffold` (steps 1–4) |
 | `react-native-docs` | Where docs live, the working standard (existing project docs beat the skills), discovery scan (ADOPT / EXTEND / CONFLICT / MIGRATE), ownership labels, no overwrite without approval | `/rn-docs`, and any command that reads or writes agent docs |
 
 `react-native-standards` has five reference files, including `stack-radar.md`. `react-native-docs` has six templates. Every workflow reads `stack-radar.md`. Only `/rn-radar` writes it, and only after you approve each change. `rn-principal` preloads `react-native-standards` and `react-native-triage`.
@@ -185,10 +188,14 @@ flowchart TD
 
 `detect-rn-context` adds a reminder to load `react-native-standards` and read `PRODUCT.md`, `STRUCTURE.md`, `TECH.md`, `MEMORIES.md`, and `TECH_DEBT.md` from the external docs worktree when they exist. It does not start triage or `/rn-implement`. Those files beat the skills. A missing file does not block the work. After the files to touch are known, also read unit `FEATURE.md` and `MEMORIES.md` that apply. The hook does not scan every unit. If that set is absent and the app has other docs, the reminder says to offer once to create it. If you decline, those repo docs beat the skills for the session and the agent does not write a docs repo. If the docs folder is not set and the app has no other docs, the reminder says the agent will ask before reading or writing docs. When the radar is 90 or more days old, it adds a line to run `/rn-radar`. Turn it off with the switch in [Disable the hook](#disable-the-hook).
 
-- **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords, or when the working folder is in a React Native project: its `package.json`, or one up to 6 parent folders up (stopping at `$HOME`), lists `react-native`.
+Strong keywords always fire, including inside a native Android or Flutter project: `react native`, `expo` as a word, `expo.router`, `eas build`, `eas update`, `nativewind`, `turbomodule`, `flashlist`, `legendlist`. Weak keywords are ignored when the working directory is a native Android Gradle project or a Flutter project: `metro`, `hermes`, `jsi`, `fabric`, `mmkv`, `reanimated`, `navigation`…`screen`, `screen`…`navigation`. `metro`, `hermes`, `jsi`, and `fabric` match as whole words, so `Metrorail` and `fabricate` do not fire. Empty folders and monorepo roots without a Gradle or Flutter marker still fire on keywords, so a greenfield prompt such as "create a new expo app" still injects.
+
+Project detection walks upward from the working folder until `/` or `$HOME`. A parent `package.json` that lists `react-native` wins, so `android/` inside an RN app, including deep paths such as `android/app/src/main/java/...`, still counts as RN. A parent `pubspec.yaml` with `flutter:` wins over a nested Flutter `android/` Gradle folder.
+
+- **Claude Code** (`UserPromptSubmit`): every prompt except slash commands and prompts under 10 characters. Fires on React Native keywords (strong always; weak unless the folder is native Android or Flutter), or when the working folder is in a React Native project.
 - **Cursor** (`sessionStart`): once per new local chat. Fires when the working folder, or a folder in `workspace_roots`, is in a React Native project (same parent search). A chat opened outside a React Native workspace gets no reminder.
-- **opencode** (`chat.message` plugin): React Native keywords only. It does not check `package.json` and does not remind you about the radar.
-- **Antigravity** (`PreInvocation`, registered in the plugin's `hooks.json`): the first invocation only (`invocationNum` 0). Skips slash commands and prompts under 10 characters. Fires on React Native keywords, or when the payload's `cwd` or a folder in `workspacePaths` is in a React Native project (same parent search). Needs `jq`; without it the hook does nothing.
+- **opencode** (`chat.message` plugin): React Native keywords only, with the same strong and weak lists and the same word boundaries. The plugin's `chat.message` handler receives the message parts and does not receive a project directory, so it cannot tell a native Android or Flutter tree from an empty folder. Weak keywords therefore still fire there. It does not check `package.json` and does not remind you about the radar.
+- **Antigravity** (`PreInvocation`, registered in the plugin's `hooks.json`): the first invocation only (`invocationNum` 0). Skips slash commands and prompts under 10 characters. Does not inspect `.` (the hook cwd is the plugin folder). Fires on React Native keywords, or when the payload's `cwd` or a folder in `workspacePaths` is in a React Native project (same parent search). Needs `jq`; without it the hook does nothing.
 
 ### AI tool access
 
@@ -200,7 +207,7 @@ flowchart TD
 | Codebase analyzer and critic | `Read`, `Grep`, `Glob` | Read-only | `edit`, `bash`, web, and `task` denied |
 | Researcher | Those reads, plus `WebFetch` and `WebSearch` | Read-only, with web search | Web search allowed; `edit`, `bash`, and `task` denied |
 
-Agents inherit the session model. Claude Code and Cursor install every agent as a symlink. On Claude Code, `CLAUDE_CODE_SUBAGENT_MODEL` overrides that default; see [Subagent model](#subagent-model). opencode writes copies with rewritten frontmatter and uses the caller's model.
+Sub-agents set their model in frontmatter; see [Models](#models). Claude Code installs agents as symlinks, or as copies when a permanent model is set. Cursor installs agents as copies with the `model:` line removed, so they do not follow `git pull`. opencode writes copies with rewritten frontmatter and uses the caller's model.
 
 ## Reference
 
@@ -209,7 +216,7 @@ Agents inherit the session model. Claude Code and Cursor install every agent as 
 | Capability | Claude Code | Cursor | opencode | Antigravity (Plugin) |
 |---|---|---|---|---|
 | Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skills/` | `~/.gemini/config/plugins/react-native-principal/skills/` |
-| Agents (6) | `~/.claude/agents/` | `~/.cursor/agents/` (symlinks) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) | `~/.gemini/config/plugins/react-native-principal/agents/` (native tools) |
+| Agents (6) | `~/.claude/agents/` (symlinks, or copies when a model is set) | `~/.cursor/agents/` (copies, `model:` removed) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) | `~/.gemini/config/plugins/react-native-principal/agents/` (native tools) |
 | Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` | Exposed as `/rn*` plugin skills (`skills/rn*/SKILL.md`). `rn-implement` also carries the triage standard and its references |
 | Hook | `UserPromptSubmit` | `sessionStart` | `chat.message` plugin | `PreInvocation` (`hooks.json`) |
 
@@ -234,9 +241,9 @@ git submodule update --init --recursive
 bash react-native-principal/install-react-native-principal.sh   # add your --target
 ```
 
-The two Git commands alone update the symlinked files: skills, commands, and the Claude Code and Cursor agents. The hook script and everything opencode installs except the skills are copies; they change only when the installer runs.
+The two Git commands alone update the symlinked files: skills, commands, and Claude Code agents or commands that have no permanent model setting. Cursor agents, files with a Claude model setting, the hook script, and everything opencode installs except the skills are copies; they change only when the installer runs.
 
-An older Cursor install may have left the three workers as plain files. The next installer run backs those files up as `*.bak-<timestamp>` and replaces them with symlinks.
+An older Cursor install may have left agents as symlinks. The next installer run replaces them with copies that have the `model:` line removed.
 
 - Commit or stash local changes before you update. `/rn-radar` writes `stack-radar.md` inside this repo, and Git stops an update that would overwrite an uncommitted change.
 - Make changes in this repo, not in the installed copies. Edits to a copy do not survive the next run.
@@ -385,27 +392,64 @@ export RN_AGENT_DISABLED=1
 
 The hook exits 0 immediately when this is set. No chat interruption.
 
-### Subagent model
+### Models
 
-Workers use the session model. On Claude Code, set `CLAUDE_CODE_SUBAGENT_MODEL` when `/rn-docs` or `/rn-radar` fans out many agents and you want them on a cheaper model, for example `sonnet`. Put it in the `env` block of `~/.claude/settings.json`:
+Sub-agents set their model in frontmatter. The table shows the repo defaults. The main session uses whatever model the user selected, unless the command or skill sets one (see the table).
 
-```json
-{
-  "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
-  }
-}
+| Agent | Model | Set by |
+|---|---|---|
+| `rn-triage-analyzer` | `sonnet` | `model: sonnet` in frontmatter (automatic) |
+| `rn-implementer` | `haiku` | `model: haiku` in frontmatter (automatic) |
+| `rn-standards-critic` | `opus` | `model: opus` in frontmatter (automatic) |
+| `rn-radar-researcher` | `opus` | `model: opus` in frontmatter (automatic) |
+| `/rn-implement` | `sonnet` | `model: sonnet` in the command frontmatter. Applies only to the turn where you type `/rn-implement`; after you answer a question, the session model applies again. Run `/model` first with the same model to keep the orchestrator on it throughout |
+| `react-native-triage` skill (typed as `/react-native-triage`) | `opus` | `model: opus` in the skill frontmatter. Scope gate only |
+| `rn-principal`, `/rn`, `rn-codebase-analyzer` | session model | not set (follows `/model`) |
+
+Recommended for the main session, not enforced:
+- Triage typed as `/react-native-triage`: `opus`
+- `/rn-implement`: `sonnet`, the same as the orchestrator default. `/model` does not change its sub-agents: for a complex ticket, add `--implementer sonnet`
+- Complex implementation without the workflow: `sonnet`
+- Scaffold and small changes: `haiku`
+
+Change a sub-agent's model: set it with the installer (below), or ask in the prompt (for example "use sonnet for the critic"). Claude Code resolves a per-call model before frontmatter.
+
+Set it permanently (Claude Code only):
+
+```bash
+bash react-native-principal/install-react-native-principal.sh --target claude --implementer sonnet --reviewer opus
 ```
 
-Set only that variable. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` applies one model to every subagent, including ones outside this toolkit. Cursor and opencode use the session or caller model.
+| Flag | Sets the model of | Repo default |
+|---|---|---|
+| `--orchestrator` | The `/rn-implement` command | `sonnet` |
+| `--analyzer` | `rn-triage-analyzer` | `sonnet` |
+| `--implementer` | `rn-implementer` | `haiku` |
+| `--reviewer` | `rn-standards-critic` (also in `/rn-scaffold`) and both `/code-review` sub-agents | `opus` |
 
-For one `/rn-implement` run, use the model flags. "Executor" and "evaluator" are group names, not agents:
+- Values: `haiku`, `sonnet`, `opus`, or `default` (back to the repo default). `--implementer=sonnet` works too.
+- The choice is saved in `~/.config/ai-kit/react-native-principal-models`. Later runs without the flags reuse it. One flag leaves the other roles as they were.
+- A file with a setting is installed as a copy with its `model:` line replaced, so it does not follow `git pull` until you re-run the installer. Files without a setting stay symlinks. A copy you edited by hand is backed up before it is replaced.
+- The orchestrator model applies only to the turn where you type `/rn-implement`. Run `/model` too to keep it for the whole run.
+- `--uninstall` removes the copies and the saved choice.
+
+Precedence: a per-run flag, then this permanent setting, then the repo default.
+
+For one `/rn-implement` run, use the model flags of the command:
 
 | Flag | Sub-agents | Without the flag |
 |---|---|---|
-| `--executor` | `rn-implementer` | session model |
-| `--evaluator` | `rn-triage-analyzer`, `rn-standards-critic`, and both `/code-review` sub-agents | session model |
+| `--analyzer` | `rn-triage-analyzer` | permanent setting, else `sonnet` |
+| `--implementer` | `rn-implementer` | permanent setting, else `haiku` |
+| `--reviewer` | `rn-standards-critic` and both `/code-review` sub-agents | permanent setting, else `opus` (`/code-review`: the installed critic's model) |
 
-For one `/rn-radar` run, `--model <haiku|sonnet|opus>` chooses the `rn-radar-researcher` model: `/rn-radar --model sonnet`. Without it, the session model.
+There is no per-run flag for the orchestrator: use the installer's `--orchestrator`, or `/model` for the session (it applies after your first answer, see the table above). The flags are ignored, with a message, where the tool cannot choose the model per sub-agent or the work runs inline. A cheaper reviewer together with `--auto` weakens the only code review before yours.
 
-On Claude Code, these flags win over `CLAUDE_CODE_SUBAGENT_MODEL`, but not when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` is also set. They do not change the main session. They are ignored, with a message, where the tool cannot choose the model per sub-agent or the work runs inline. A cheaper evaluator together with `--auto` weakens the only code review before yours.
+For one `/rn-radar` run, `--model <haiku|sonnet|opus>` chooses the `rn-radar-researcher` model: `/rn-radar --model sonnet`. Without it, `opus`. It is ignored, with a message, where the tool cannot choose the model per sub-agent or the research runs inline.
+
+On Claude Code, official docs ([sub-agents](https://code.claude.com/docs/en/sub-agents), [environment variables](https://code.claude.com/docs/en/env-vars)) resolve a sub-agent model in this order: the per-invocation model, then the definition's `model` field, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session model. `CLAUDE_CODE_SUBAGENT_MODEL` therefore does not override frontmatter `model`. Set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` as well to force one model onto every sub-agent (requires Claude Code v2.1.257 or later). Cursor and opencode use the session or caller model.
+
+Notes:
+- `haiku`, the default for `rn-implementer`, needs Claude Code v2.1.293 or later, when Haiku 5.5 became the default Haiku model. Older versions can fail with a model error. On those, install with `--implementer sonnet`. The version floor is taken from the Claude Code changelog for 2.1.293; the Android toolkit uses the same wording for its implementer.
+- Cursor, opencode, and Antigravity do not read Claude aliases. The Cursor installer writes agent copies with `model:` removed, so Cursor uses its own default. opencode and Antigravity already write their own frontmatter without `model:`.
+- Models change over time. Check the current IDs in the Claude Code model config before changing the aliases.
