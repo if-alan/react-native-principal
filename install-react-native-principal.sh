@@ -2,7 +2,7 @@
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
 # Codex, Gemini CLI, Gemini.app upload zips, and Claude Desktop upload zips.
 # Codex, Gemini CLI, and Gemini.app get the skills and commands only (no sub-agents or hooks).
-# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--uninstall [--dry-run]]
+# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--uninstall [--dry-run]]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # --orchestrator / --analyzer / --implementer / --reviewer <haiku|sonnet|opus|default>  (Claude Code only)
@@ -10,6 +10,11 @@
 #   later runs. orchestrator: /rn-implement. analyzer: rn-triage-analyzer. implementer:
 #   rn-implementer. reviewer: rn-standards-critic (/code-review follows the critic).
 #   Files with a setting are installed as copies. `default` goes back to the repo's symlink.
+#
+# --cursor-analyzer / --cursor-implementer / --cursor-reviewer <model-id[key=value,...]|default>  (Cursor only)
+#   The same roles for Cursor, saved in ~/.config/ai-kit/react-native-principal-cursor-models. The ID is
+#   written as the `model:` of the ~/.cursor/agents copy; IDs: cursor-agent --list-models. `default`
+#   removes the line again. No orchestrator flag: pick that model in Cursor's model picker.
 #
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
@@ -20,7 +25,8 @@
 #
 # Strategy:
 #   Claude          — symlinks (source of truth stays in this repo); copies for files with a model setting
-#   Cursor          — skill/command symlinks; agents are copies with the `model:` line removed
+#   Cursor          — skill/command symlinks; agents are copies with the `model:` line removed,
+#                     or replaced for a role with a Cursor model setting
 #   opencode        — copies with rewritten frontmatter (mode: subagent for agents)
 #   Antigravity     — plugin bundle (~/.gemini/config/plugins/react-native-principal) with symlinked skills,
 #                     slash-command skills, native-tool agent frontmatter, and PreInvocation hook
@@ -53,6 +59,41 @@ set_model_flag() {
     MODEL_FLAGS_USED=true
 }
 
+# The same for Cursor, where a role takes any model ID. No orchestrator: Cursor command
+# files have no `model` field.
+CURSOR_MODEL_ROLES="analyzer implementer reviewer"
+CURSOR_MODEL_FLAGS="--cursor-analyzer, --cursor-implementer, --cursor-reviewer"
+CURSOR_MODEL_FLAGS_USED=false
+for role in $CURSOR_MODEL_ROLES; do
+    printf -v "CURSOR_FLAG_$role" '%s' ""
+    printf -v "CURSOR_MODEL_$role" '%s' ""
+done
+
+# A model ID with optional [key=value,...]. The strict character set keeps the value safe
+# to write into YAML and to pass to awk -v.
+valid_cursor_model() {
+    local LC_ALL=C
+    local param='[A-Za-z0-9_-]+=[A-Za-z0-9._-]+'
+    local re="^[A-Za-z0-9][A-Za-z0-9._-]*(\\[$param(,$param)*\\])?\$"
+    [[ "$1" =~ $re ]]
+}
+
+# $1 = --cursor-<role>, $2 = its value.
+set_cursor_model_flag() {
+    case "$2" in
+        haiku|sonnet|opus)
+            echo "Invalid $1 '$2': that is a Claude alias. Use a Cursor model ID (cursor-agent --list-models)." >&2
+            exit 1
+            ;;
+    esac
+    if ! valid_cursor_model "$2"; then
+        echo "Invalid $1 '$2' (use a model ID from cursor-agent --list-models, optionally with [key=value,...], or default)" >&2
+        exit 1
+    fi
+    printf -v "CURSOR_FLAG_${1#--cursor-}" '%s' "$2"
+    CURSOR_MODEL_FLAGS_USED=true
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --target=*) TARGET="${1#*=}" ;;
@@ -75,10 +116,19 @@ while [ $# -gt 0 ]; do
             set_model_flag "$1" "${2:-}"
             shift
             ;;
+        --cursor-analyzer=*|--cursor-implementer=*|--cursor-reviewer=*) set_cursor_model_flag "${1%%=*}" "${1#*=}" ;;
+        --cursor-analyzer|--cursor-implementer|--cursor-reviewer)
+            set_cursor_model_flag "$1" "${2:-}"
+            shift
+            ;;
+        --cursor-orchestrator|--cursor-orchestrator=*)
+            echo "There is no --cursor-orchestrator: Cursor command files have no model field. Pick the orchestrator model in Cursor's model picker." >&2
+            exit 1
+            ;;
         --uninstall) UNINSTALL=true ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help)
-            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--uninstall [--dry-run]]"
+            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--uninstall [--dry-run]]"
             exit 0
             ;;
         *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all and optional --docs-root <path>)" >&2; exit 1 ;;
@@ -130,7 +180,18 @@ if $MODEL_FLAGS_USED; then
     fi
 fi
 
-# ── Permanent model settings (Claude Code only) ──────────────────────────────
+if $CURSOR_MODEL_FLAGS_USED; then
+    if $UNINSTALL; then
+        echo "Model flags ($CURSOR_MODEL_FLAGS) cannot be used with --uninstall" >&2
+        exit 1
+    fi
+    if ! has_target cursor; then
+        echo "Model flags ($CURSOR_MODEL_FLAGS) only apply to the cursor target (got --target $TARGET)" >&2
+        exit 1
+    fi
+fi
+
+# ── Permanent model settings (Claude Code) ───────────────────────────────
 MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-models"
 # A pristine copy of each file generated for a setting: tells ours from a hand edit.
 MODEL_COPIES_DIR="$HOME/.config/ai-kit/react-native-principal-copies"
@@ -138,6 +199,16 @@ MODEL_COPIES_DIR="$HOME/.config/ai-kit/react-native-principal-copies"
 # True when $2 is still exactly what was generated for $1 (path under ~/.claude).
 model_copy_unchanged() {
     [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$MODEL_COPIES_DIR/$1" "$2"
+}
+
+# Cursor's settings and copies are separate: an older installer drops keys it does not know from
+# the Claude file, and a Claude uninstall deletes that file.
+CURSOR_MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-cursor-models"
+CURSOR_COPIES_DIR="$HOME/.config/ai-kit/react-native-principal-cursor-copies"
+
+# True when $2 is still exactly what was generated for agent file $1.
+cursor_copy_unchanged() {
+    [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$CURSOR_COPIES_DIR/$1" "$2"
 }
 
 docs_config_file() {
@@ -167,6 +238,13 @@ uninstall_extra() {
                 rm -f "$copy"
             done
             rmdir "$MODEL_COPIES_DIR"/* "$MODEL_COPIES_DIR" 2>/dev/null || true
+        fi
+    fi
+    if has_target cursor; then
+        if [ -f "$CURSOR_MODELS_FILE" ]; then uninstall_remove "$CURSOR_MODELS_FILE"; fi
+        if ! $DRY_RUN && [ -d "$CURSOR_COPIES_DIR" ]; then
+            rm -f "$CURSOR_COPIES_DIR"/*
+            rmdir "$CURSOR_COPIES_DIR" 2>/dev/null || true
         fi
     fi
     config="$(docs_config_file)"
@@ -270,6 +348,12 @@ uninstall_held() {
     case "$1" in
         .claude/agents/*|.claude/commands/*)
             if model_copy_unchanged "${1#.claude/}" "$HOME/$1"; then
+                uninstall_remove "$HOME/$1"
+                return 0
+            fi
+            ;;
+        .cursor/agents/*)
+            if cursor_copy_unchanged "${1#.cursor/agents/}" "$HOME/$1"; then
                 uninstall_remove "$HOME/$1"
                 return 0
             fi
@@ -631,6 +715,23 @@ body_of() {
          {print}' "$1"
 }
 
+# Print file $1 with its frontmatter `model:` line removed.
+without_model_line() {
+    awk 'NR==1 && $0=="---" {infm=1; print; next}
+         infm==1 && $0=="---" {infm=0; print; next}
+         infm==1 && /^model:/ {next}
+         {print}' "$1"
+}
+
+# Print file $1 with its frontmatter `model:` line set to $2.
+with_model_line() {
+    awk -v model="$2" '
+        NR==1 && $0=="---" {infm=1; print; next}
+        infm==1 && $0=="---" {infm=0; if (!done) print "model: " model; print; next}
+        infm==1 && /^model:/ {print "model: " model; done=1; next}
+        {print}' "$1"
+}
+
 # Copy an agent to a non-Claude target with its `model:` frontmatter line removed.
 # Claude aliases (sonnet, haiku) are not valid in other tools, so the copy lets each
 # tool use its own default model. Idempotent: skips when content is unchanged, and
@@ -641,10 +742,7 @@ ensure_agent_copy_without_model() {
     local pad="${3:-}"
     local tmp
     tmp="$(mktemp)"
-    awk 'NR==1 && $0=="---" {infm=1; print; next}
-         infm==1 && $0=="---" {infm=0; print; next}
-         infm==1 && /^model:/ {next}
-         {print}' "$source" > "$tmp"
+    without_model_line "$source" > "$tmp"
 
     mkdir -p "$(dirname "$target")"
     if [ -L "$target" ]; then
@@ -738,11 +836,7 @@ ensure_claude_file() {
 
     mkdir -p "$(dirname "$target")" "$(dirname "$record")"
     tmp="$(mktemp)"
-    awk -v model="$model" '
-        NR==1 && $0=="---" {infm=1; print; next}
-        infm==1 && $0=="---" {infm=0; if (!done) print "model: " model; print; next}
-        infm==1 && /^model:/ {print "model: " model; done=1; next}
-        {print}' "$source" > "$tmp"
+    with_model_line "$source" "$model" > "$tmp"
     chmod 644 "$tmp"
 
     if [ -L "$target" ]; then
@@ -753,6 +847,97 @@ ensure_claude_file() {
         echo "${pad}Already up to date (model: $model), skipping."
         return 0
     elif [ -e "$target" ] && ! model_copy_unchanged "$rel" "$target"; then
+        local backup="${target}.bak-${STAMP}"
+        echo "${pad}Backing up existing file/dir → $backup"
+        mv "$target" "$backup"
+    fi
+    cp "$tmp" "$record"
+    mv "$tmp" "$target"
+    echo "${pad}Written copy with model: $model."
+}
+
+# The Cursor counterparts of load/list/write/save_model_settings above.
+load_cursor_model_settings() {
+    local key value
+    if [ ! -f "$CURSOR_MODELS_FILE" ]; then return 0; fi
+    # Split on the first `=` only: bracket options contain more of them.
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        if ! valid_cursor_model "$value"; then
+            echo "    WARNING: ignoring '$key=$value' in $CURSOR_MODELS_FILE"
+            continue
+        fi
+        case "$key" in
+            analyzer|implementer|reviewer) printf -v "CURSOR_MODEL_$key" '%s' "$value" ;;
+        esac
+    done < "$CURSOR_MODELS_FILE"
+}
+
+list_cursor_model_settings() {
+    local role var
+    for role in $CURSOR_MODEL_ROLES; do
+        var="CURSOR_MODEL_$role"
+        if [ -n "${!var}" ]; then echo "$role=${!var}"; fi
+    done
+}
+
+save_cursor_model_settings() {
+    local role var settings
+    if ! $CURSOR_MODEL_FLAGS_USED; then return 0; fi
+    for role in $CURSOR_MODEL_ROLES; do
+        var="CURSOR_FLAG_$role"
+        if [ -z "${!var}" ]; then continue; fi
+        if [ "${!var}" = "default" ]; then
+            printf -v "CURSOR_MODEL_$role" '%s' ""
+        else
+            printf -v "CURSOR_MODEL_$role" '%s' "${!var}"
+        fi
+    done
+    settings="$(list_cursor_model_settings)"
+    if [ -z "$settings" ]; then
+        rm -f "$CURSOR_MODELS_FILE"
+        return 0
+    fi
+    mkdir -p "$(dirname "$CURSOR_MODELS_FILE")"
+    printf '%s\n' "$settings" > "$CURSOR_MODELS_FILE"
+}
+
+# Install one Cursor agent ($1 = its name). Without a model for it: the copy with no `model:`
+# line. With one: a copy with that line. Our own unchanged copy is replaced without a backup.
+ensure_cursor_agent() {
+    local name="$1.md"
+    local pad="${2:-}"
+    local source="$SCRIPT_DIR/agents/$name"
+    local target="$HOME/.cursor/agents/$name"
+    local record="$CURSOR_COPIES_DIR/$name"
+    local model="" tmp
+
+    case "$1" in
+        rn-triage-analyzer) model="$CURSOR_MODEL_analyzer" ;;
+        rn-implementer) model="$CURSOR_MODEL_implementer" ;;
+        rn-standards-critic) model="$CURSOR_MODEL_reviewer" ;;
+    esac
+
+    if [ -z "$model" ]; then
+        if cursor_copy_unchanged "$name" "$target"; then rm "$target"; fi
+        ensure_agent_copy_without_model "$source" "$target" "$pad"
+        rm -f "$record"
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$target")" "$(dirname "$record")"
+    tmp="$(mktemp)"
+    with_model_line "$source" "$model" > "$tmp"
+    chmod 644 "$tmp"
+
+    if [ -L "$target" ]; then
+        rm "$target"
+    elif [ -f "$target" ] && cmp -s "$tmp" "$target"; then
+        if ! cmp -s "$tmp" "$record"; then cp "$tmp" "$record"; fi
+        rm -f "$tmp"
+        echo "${pad}Already up to date (model: $model), skipping."
+        return 0
+    elif [ -e "$target" ] && ! cursor_copy_unchanged "$name" "$target" \
+        && ! without_model_line "$source" | cmp -s - "$target"; then
         local backup="${target}.bak-${STAMP}"
         echo "${pad}Backing up existing file/dir → $backup"
         mv "$target" "$backup"
@@ -924,6 +1109,14 @@ install_claude() {
 # ──────────────────────────────────────────────────────────────────────────────
 install_cursor() {
     local CURSOR_DIR="$HOME/.cursor"
+    local models
+
+    load_cursor_model_settings
+    save_cursor_model_settings
+    models="$(list_cursor_model_settings)"
+    if [ -n "$models" ]; then
+        echo "==> [cursor] Permanent models: ${models//$'\n'/ } (other roles: inherit)"
+    fi
 
     echo "==> [cursor] Installing skills..."
     mkdir -p "$CURSOR_DIR/skills"
@@ -946,7 +1139,7 @@ install_cursor() {
     mkdir -p "$CURSOR_DIR/agents"
     for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
-        ensure_agent_copy_without_model "$SCRIPT_DIR/agents/$agent.md" "$CURSOR_DIR/agents/$agent.md" "      "
+        ensure_cursor_agent "$agent" "      "
     done
 
     echo "==> [cursor] Installing commands..."
