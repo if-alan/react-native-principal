@@ -207,7 +207,7 @@ Project detection walks upward from the working folder until `/` or `$HOME`. A p
 | Codebase analyzer and critic | `Read`, `Grep`, `Glob` | Read-only | `edit`, `bash`, web, and `task` denied |
 | Researcher | Those reads, plus `WebFetch` and `WebSearch` | Read-only, with web search | Web search allowed; `edit`, `bash`, and `task` denied |
 
-Sub-agents set their model in frontmatter; see [Models](#models). Claude Code installs agents as symlinks, or as copies when a permanent model is set. Cursor installs agents as copies, so they do not follow `git pull`; the `model:` line is removed, or set from a [Cursor model setting](#cursor-models). opencode writes copies with rewritten frontmatter and uses the caller's model.
+Sub-agents set their model in frontmatter; see [Models](#models). Claude Code installs agents as symlinks, or as copies when a permanent model is set. Cursor installs agents as copies, so they do not follow `git pull`; their `model:` line comes from a [Cursor model setting](#cursor-models) or the Cursor default, and is removed for `rn-principal` and `rn-codebase-analyzer`. opencode writes copies with rewritten frontmatter and uses the caller's model.
 
 ## Reference
 
@@ -216,7 +216,7 @@ Sub-agents set their model in frontmatter; see [Models](#models). Claude Code in
 | Capability | Claude Code | Cursor | opencode | Antigravity (Plugin) |
 |---|---|---|---|---|
 | Skills (3) | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.config/opencode/skills/` | `~/.gemini/config/plugins/react-native-principal/skills/` |
-| Agents (6) | `~/.claude/agents/` (symlinks, or copies when a model is set) | `~/.cursor/agents/` (copies; `model:` removed, or your Cursor model) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) | `~/.gemini/config/plugins/react-native-principal/agents/` (native tools) |
+| Agents (6) | `~/.claude/agents/` (symlinks, or copies when a model is set) | `~/.cursor/agents/` (copies; [Cursor default or your model](#cursor-models)) | `~/.config/opencode/agents/` (`rn-principal` = `primary`, workers = `subagent`) | `~/.gemini/config/plugins/react-native-principal/agents/` (native tools) |
 | Commands (5) | `~/.claude/commands/` | `~/.cursor/commands/` | `~/.config/opencode/commands/` | Exposed as `/rn*` plugin skills (`skills/rn*/SKILL.md`). `rn-implement` also carries the triage standard and its references |
 | Hook | `UserPromptSubmit` | `sessionStart` | `chat.message` plugin | `PreInvocation` (`hooks.json`) |
 
@@ -394,7 +394,7 @@ The hook exits 0 immediately when this is set. No chat interruption.
 
 ### Models
 
-Sub-agents set their model in frontmatter. The table shows the repo defaults. The main session uses whatever model the user selected, unless the command or skill sets one (see the table).
+Sub-agents set their model in frontmatter. The table shows the repo defaults for Claude Code; Cursor has [its own](#cursor-models). The main session uses whatever model the user selected, unless the command or skill sets one (see the table).
 
 | Agent | Model | Set by |
 |---|---|---|
@@ -445,30 +445,37 @@ For one `/rn-implement` run, use the model flags of the command:
 
 There is no per-run flag for the orchestrator: use the installer's `--orchestrator`, or `/model` for the session (it applies after your first answer, see the table above). The flags are ignored, with a message, where the tool cannot choose the model per sub-agent or the work runs inline. A cheaper reviewer together with `--auto` weakens the only code review before yours.
 
-For one `/rn-radar` run, `--model <haiku|sonnet|opus>` chooses the `rn-radar-researcher` model: `/rn-radar --model sonnet`. Without it, `opus`. It is ignored, with a message, where the tool cannot choose the model per sub-agent or the research runs inline.
+For one `/rn-radar` run, `--model <haiku|sonnet|opus>` chooses the `rn-radar-researcher` model: `/rn-radar --model sonnet`. Without it, the installed agent's model applies: `opus` on Claude Code, the [Cursor default](#cursor-models) on Cursor. It is ignored, with a message, where the tool cannot choose the model per sub-agent or the research runs inline.
 
 On Claude Code, official docs ([sub-agents](https://code.claude.com/docs/en/sub-agents), [environment variables](https://code.claude.com/docs/en/env-vars)) resolve a sub-agent model in this order: the per-invocation model, then the definition's `model` field, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session model. `CLAUDE_CODE_SUBAGENT_MODEL` therefore does not override frontmatter `model`. Set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` as well to force one model onto every sub-agent (requires Claude Code v2.1.257 or later). opencode uses the session or caller model. Cursor is covered below.
 
 Notes:
 - `haiku`, the default for `rn-implementer`, needs Claude Code v2.1.293 or later, when Haiku 5.5 became the default Haiku model. Older versions can fail with a model error. On those, install with `--implementer sonnet`. The version floor is taken from the Claude Code changelog for 2.1.293; the Android toolkit uses the same wording for its implementer.
-- Cursor, opencode, and Antigravity do not read Claude aliases. The Cursor installer writes agent copies with `model:` removed (the agent then inherits the caller's model) unless you set a [Cursor model](#cursor-models). opencode and Antigravity already write their own frontmatter without `model:`.
+- Cursor, opencode, and Antigravity do not read Claude aliases. The Cursor installer replaces them with [Cursor model IDs](#cursor-models), or removes the line so the agent inherits the caller's model. opencode and Antigravity already write their own frontmatter without `model:`.
 - Models change over time. Check the current IDs in the Claude Code model config before changing the aliases.
 
 #### Cursor models
+
+A plain install writes these defaults into the `~/.cursor/agents` copies (defined in `cursor_default_model` in the installer):
+
+| Agent | Cursor default | Flag |
+|---|---|---|
+| `rn-triage-analyzer` | `grok-4.7-medium` | `--cursor-analyzer` |
+| `rn-implementer` | `grok-4.7-medium` | `--cursor-implementer` |
+| `rn-standards-critic` | `grok-4.7-high` | `--cursor-reviewer` |
+| `rn-radar-researcher` | `grok-4.7-high` | none |
+| `rn-principal`, `rn-codebase-analyzer` | no `model:` line (inherits) | none |
+
+Change one permanently:
 
 ```bash
 bash react-native-principal/install-react-native-principal.sh --target cursor --cursor-implementer composer-2.5 --cursor-reviewer 'claude-opus-5[effort=high,context=300k]'
 ```
 
-| Flag | Sets the model of |
-|---|---|
-| `--cursor-analyzer` | `rn-triage-analyzer` |
-| `--cursor-implementer` | `rn-implementer` |
-| `--cursor-reviewer` | `rn-standards-critic`, and both `/code-review` sub-agents |
-
-- Values: a model ID from `cursor-agent --list-models`, optionally with `[key=value,...]` options (quote it in the shell), or `default` to remove the setting. Claude aliases are rejected. The installer checks the shape of the ID, not that the model exists.
+- Values: a model ID from `cursor-agent --list-models`, optionally with `[key=value,...]` options (quote it in the shell); `default` removes the setting and returns to the default above; `inherit` writes `model: inherit`, so the agent follows the session model. Claude aliases are rejected. The installer checks the shape of the ID, not that the model exists.
+- `--cursor-reviewer` also sets the model of both `/code-review` sub-agents.
 - There is no `--cursor-orchestrator`: Cursor command files have no `model` field. Pick that model in Cursor's model picker.
 - The choice is saved in `~/.config/ai-kit/react-native-principal-cursor-models`, separate from the Claude setting. Later runs reuse it. `--target all` accepts Claude and Cursor flags together.
-- A copy you edited by hand is backed up before it is replaced. `--uninstall` removes the unedited copies and the saved choice, and keeps edited ones.
+- A copy you edited by hand is backed up before it is replaced. `--uninstall` removes the unedited copies (also ones from an older installer) and the saved choice, and keeps edited ones.
 - Per [Cursor's sub-agent docs](https://cursor.com/docs/subagents), a model that is blocked or unavailable falls back to another one without an error, and the agent that launches a sub-agent may name a different model.
 - The Cursor CLI may not use these settings. `cursor-agent` 2026.12.15 did not load sub-agents from `~/.cursor/agents/` at all, only from a project's `.cursor/agents/`. Cursor's docs say the editor loads the user folder; that was not tested here.

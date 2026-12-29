@@ -14,7 +14,8 @@
 # --cursor-analyzer / --cursor-implementer / --cursor-reviewer <model-id[key=value,...]|default>  (Cursor only)
 #   The same roles for Cursor, saved in ~/.config/ai-kit/react-native-principal-cursor-models. The ID is
 #   written as the `model:` of the ~/.cursor/agents copy; IDs: cursor-agent --list-models. `default`
-#   removes the line again. No orchestrator flag: pick that model in Cursor's model picker.
+#   goes back to the repo default (cursor_default_model); `inherit` follows the session model.
+#   No orchestrator flag: pick that model in Cursor's model picker.
 #
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
@@ -25,8 +26,8 @@
 #
 # Strategy:
 #   Claude          — symlinks (source of truth stays in this repo); copies for files with a model setting
-#   Cursor          — skill/command symlinks; agents are copies with the `model:` line removed,
-#                     or replaced for a role with a Cursor model setting
+#   Cursor          — skill/command symlinks; agents are copies with `model:` set from a Cursor model
+#                     setting or the repo default, and removed for agents that have neither
 #   opencode        — copies with rewritten frontmatter (mode: subagent for agents)
 #   Antigravity     — plugin bundle (~/.gemini/config/plugins/react-native-principal) with symlinked skills,
 #                     slash-command skills, native-tool agent frontmatter, and PreInvocation hook
@@ -211,6 +212,22 @@ cursor_copy_unchanged() {
     [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$CURSOR_COPIES_DIR/$1" "$2"
 }
 
+# Repo default Cursor model for agent $1; nothing for an agent that follows the session model.
+cursor_default_model() {
+    case "$1" in
+        rn-triage-analyzer|rn-implementer) echo "grok-4.7-medium" ;;
+        rn-standards-critic|rn-radar-researcher) echo "grok-4.7-high" ;;
+    esac
+}
+
+# Print file $1 with its frontmatter `model:` line removed.
+without_model_line() {
+    awk 'NR==1 && $0=="---" {infm=1; print; next}
+         infm==1 && $0=="---" {infm=0; print; next}
+         infm==1 && /^model:/ {next}
+         {print}' "$1"
+}
+
 docs_config_file() {
     printf '%s/rn-principal/docs-root\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
 }
@@ -343,9 +360,12 @@ uninstall_rn_triage_command() {
     done < <(stale_rn_triage_files)
 }
 
-# A model copy differs from the reference run's symlink, so it is matched and removed here.
+# A model copy differs from what the reference run writes, so it is matched and removed here.
 uninstall_held() {
+    local name
     case "$1" in
+        # Cursor's records decide what is ours: uninstall_extra removes them after the matching.
+        .config/ai-kit/react-native-principal-cursor-copies/*) return 0 ;;
         .claude/agents/*|.claude/commands/*)
             if model_copy_unchanged "${1#.claude/}" "$HOME/$1"; then
                 uninstall_remove "$HOME/$1"
@@ -353,7 +373,11 @@ uninstall_held() {
             fi
             ;;
         .cursor/agents/*)
-            if cursor_copy_unchanged "${1#.cursor/agents/}" "$HOME/$1"; then
+            name="${1#.cursor/agents/}"
+            # The second test matches a copy from an older installer: no `model:` line, no record.
+            if cursor_copy_unchanged "$name" "$HOME/$1" \
+                || { [ -f "$HOME/$1" ] && [ ! -L "$HOME/$1" ] \
+                    && without_model_line "$UNINSTALL_ROOT/agents/$name" | cmp -s - "$HOME/$1"; }; then
                 uninstall_remove "$HOME/$1"
                 return 0
             fi
@@ -715,14 +739,6 @@ body_of() {
          {print}' "$1"
 }
 
-# Print file $1 with its frontmatter `model:` line removed.
-without_model_line() {
-    awk 'NR==1 && $0=="---" {infm=1; print; next}
-         infm==1 && $0=="---" {infm=0; print; next}
-         infm==1 && /^model:/ {next}
-         {print}' "$1"
-}
-
 # Print file $1 with its frontmatter `model:` line set to $2.
 with_model_line() {
     awk -v model="$2" '
@@ -901,8 +917,9 @@ save_cursor_model_settings() {
     printf '%s\n' "$settings" > "$CURSOR_MODELS_FILE"
 }
 
-# Install one Cursor agent ($1 = its name). Without a model for it: the copy with no `model:`
-# line. With one: a copy with that line. Our own unchanged copy is replaced without a backup.
+# Install one Cursor agent ($1 = its name). The model is the saved setting, else the repo default.
+# Without one: the copy with no `model:` line. With one: a copy with that line. Our own unchanged
+# copy is replaced without a backup.
 ensure_cursor_agent() {
     local name="$1.md"
     local pad="${2:-}"
@@ -916,6 +933,7 @@ ensure_cursor_agent() {
         rn-implementer) model="$CURSOR_MODEL_implementer" ;;
         rn-standards-critic) model="$CURSOR_MODEL_reviewer" ;;
     esac
+    if [ -z "$model" ]; then model="$(cursor_default_model "$1")"; fi
 
     if [ -z "$model" ]; then
         if cursor_copy_unchanged "$name" "$target"; then rm "$target"; fi
@@ -1115,7 +1133,7 @@ install_cursor() {
     save_cursor_model_settings
     models="$(list_cursor_model_settings)"
     if [ -n "$models" ]; then
-        echo "==> [cursor] Permanent models: ${models//$'\n'/ } (other roles: inherit)"
+        echo "==> [cursor] Permanent models: ${models//$'\n'/ } (other roles: repo default)"
     fi
 
     echo "==> [cursor] Installing skills..."

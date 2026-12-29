@@ -56,7 +56,7 @@ Calculate days since `last_reviewed`. IF `force_all = false` AND days < `review_
 
 Dispatch `agents/rn-radar-researcher.md` for each topic — **all at once in a single parallel wave**.
 
-IF `researcher_model` is set, pass it as the per-call model (not as an input field) on every researcher start, including a replacement. IF null, pass no model, so the researcher's frontmatter applies (`opus`). If the harness cannot choose a model per sub-agent, or the research runs inline, say once that the flag is ignored, and continue.
+IF `researcher_model` is set, pass it as the per-call model (not as an input field) on every researcher start, including a replacement. IF null, pass no model, so the installed researcher's model applies (Claude Code: `opus`). If the harness cannot choose a model per sub-agent, or the research runs inline, say once that the flag is ignored, and continue.
 
 Each agent receives:
 ```
@@ -164,7 +164,7 @@ Show only the lines that apply. If nothing was applied and nothing was deferred,
 |------|-------------|
 | `--topic <name>` | Research only one topic area |
 | `--all` | Force research even if within review interval |
-| `--model <haiku\|sonnet\|opus>` | Model of the researcher sub-agents. Default: the agent's frontmatter (`opus`) |
+| `--model <haiku\|sonnet\|opus>` | Model of the researcher sub-agents. Default: the installed agent's model (Claude Code: `opus`) |
 
 ---
 
