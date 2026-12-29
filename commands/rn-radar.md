@@ -17,8 +17,8 @@ Keeps the stack radar current. Runs research in parallel, then asks for your app
 `$ARGUMENTS`:
 - `topic_filter` = value of `--topic` OR null
 - `force_all` = true IF `--all` is present, ELSE false
-- `researcher_model` = value of `--model` OR null. The value is `haiku`, `sonnet`, or `opus`.
-  - Value missing, or any other word: ASK which of the three to use, wait, and use the answer. Never guess.
+- `researcher_model` = value of `--model` OR null. The value is `haiku`, `sonnet`, or `opus`; on Antigravity, a quoted Gemini name from `agy models` (`"Gemini Neon (High)"`) is also valid.
+  - Value missing, or any other word: ASK which model to use, wait, and use the answer. Never guess.
 
 IF `researcher_model` is set: say it in one line, for example `Model requested: researcher haiku.`
 
@@ -56,7 +56,7 @@ Calculate days since `last_reviewed`. IF `force_all = false` AND days < `review_
 
 Dispatch `agents/rn-radar-researcher.md` for each topic — **all at once in a single parallel wave**.
 
-IF `researcher_model` is set, pass it as the per-call model (not as an input field) on every researcher start, including a replacement. IF null, pass no model, so the installed researcher's model applies (Claude Code: `opus`). If the harness cannot choose a model per sub-agent, or the research runs inline, say once that the flag is ignored, and continue.
+IF `researcher_model` is set, pass it as the per-call model (not as an input field) on every researcher start, including a replacement. IF null, pass no model, so the installed researcher's model applies (Claude Code: `opus`); on Antigravity, pass the `Model` that the researcher's description names, and omit it if there is none or it is not among the choices of `invoke_subagent`. If the harness cannot choose a model per sub-agent, or the research runs inline, say once that the flag is ignored, and continue.
 
 Each agent receives:
 ```
@@ -164,7 +164,7 @@ Show only the lines that apply. If nothing was applied and nothing was deferred,
 |------|-------------|
 | `--topic <name>` | Research only one topic area |
 | `--all` | Force research even if within review interval |
-| `--model <haiku\|sonnet\|opus>` | Model of the researcher sub-agents. Default: the installed agent's model (Claude Code: `opus`) |
+| `--model <haiku\|sonnet\|opus>` | Model of the researcher sub-agents. On Antigravity, also a quoted Gemini name. Default: the installed agent's model (Claude Code: `opus`) |
 
 ---
 

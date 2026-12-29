@@ -2,7 +2,7 @@
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
 # Codex, Gemini CLI, Gemini.app upload zips, and Claude Desktop upload zips.
 # Codex, Gemini CLI, and Gemini.app get the skills and commands only (no sub-agents or hooks).
-# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--uninstall [--dry-run]]
+# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--antigravity-analyzer <name>] [--antigravity-implementer <name>] [--antigravity-reviewer <name>] [--antigravity-researcher <name>] [--antigravity-codebase <name>] [--uninstall [--dry-run]]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # --orchestrator / --analyzer / --implementer / --reviewer <haiku|sonnet|opus|default>  (Claude Code only)
@@ -17,6 +17,16 @@
 #   goes back to the repo default (cursor_default_model); `inherit` follows the session model.
 #   No orchestrator flag: pick that model in Cursor's model picker.
 #
+# --antigravity-analyzer / --antigravity-implementer / --antigravity-reviewer / --antigravity-researcher /
+# --antigravity-codebase <"Gemini Name (Effort)"|inherit|default>  (Antigravity only)
+#   One per agent except rn-principal, which follows the session model. Saved in
+#   ~/.config/ai-kit/react-native-principal-antigravity-models. researcher: rn-radar-researcher.
+#   codebase: rn-codebase-analyzer. The other three are the same roles as above.
+#   Names: second column of `agy models`. The name goes into the agent's description, which tells the
+#   calling agent what to pass to invoke_subagent: frontmatter `model:` takes only tiers and would
+#   override that. `default` goes back to antigravity_default_model; `inherit` follows the session model.
+#   No orchestrator flag: use /model or agy --model.
+#
 # What it installs:
 #   Skills:   react-native-standards, react-native-triage, react-native-docs
 #   Agents:   rn-principal (orchestrator), rn-triage-analyzer, rn-implementer, rn-codebase-analyzer,
@@ -30,7 +40,8 @@
 #                     setting or the repo default, and removed for agents that have neither
 #   opencode        — copies with rewritten frontmatter (mode: subagent for agents)
 #   Antigravity     — plugin bundle (~/.gemini/config/plugins/react-native-principal) with symlinked skills,
-#                     slash-command skills, native-tool agent frontmatter, and PreInvocation hook
+#                     slash-command skills, native-tool agent frontmatter (sub-agent model named in `description`), and
+#                     PreInvocation hook
 #   Claude Desktop  — upload zips in ~/.claude-desktop-uploads/ (<name>/SKILL.md). Agents and the
 #                     context hook are skipped (Desktop has no sub-agents or hooks).
 
@@ -95,6 +106,34 @@ set_cursor_model_flag() {
     CURSOR_MODEL_FLAGS_USED=true
 }
 
+# The same for Antigravity, where a role takes a Gemini display name. No orchestrator: skills
+# have no `model` field.
+AGY_MODEL_ROLES="analyzer implementer reviewer researcher codebase"
+AGY_MODEL_FLAGS="--antigravity-analyzer, --antigravity-implementer, --antigravity-reviewer, --antigravity-researcher, --antigravity-codebase"
+AGY_MODEL_FLAGS_USED=false
+for role in $AGY_MODEL_ROLES; do
+    printf -v "AGY_FLAG_$role" '%s' ""
+    printf -v "AGY_MODEL_$role" '%s' ""
+done
+
+# `inherit` or a display name such as "Gemini Neon (High)". The strict shape keeps the value
+# safe to write into the YAML description.
+valid_agy_model() {
+    local LC_ALL=C
+    local re='^Gemini( [A-Za-z0-9.]+)+ \((Low|Medium|High|XHigh)\)$'
+    [ "$1" = "inherit" ] || [[ "$1" =~ $re ]]
+}
+
+# $1 = --antigravity-<role>, $2 = its value.
+set_agy_model_flag() {
+    if [ "$2" != "default" ] && ! valid_agy_model "$2"; then
+        echo "Invalid $1 '$2' (use a quoted Gemini name from the second column of \`agy models\`, such as \"Gemini Neon (High)\", or inherit or default). Model IDs, tiers, Claude models, and Orchestrator do not work here." >&2
+        exit 1
+    fi
+    printf -v "AGY_FLAG_${1#--antigravity-}" '%s' "$2"
+    AGY_MODEL_FLAGS_USED=true
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --target=*) TARGET="${1#*=}" ;;
@@ -126,10 +165,19 @@ while [ $# -gt 0 ]; do
             echo "There is no --cursor-orchestrator: Cursor command files have no model field. Pick the orchestrator model in Cursor's model picker." >&2
             exit 1
             ;;
+        --antigravity-analyzer=*|--antigravity-implementer=*|--antigravity-reviewer=*|--antigravity-researcher=*|--antigravity-codebase=*) set_agy_model_flag "${1%%=*}" "${1#*=}" ;;
+        --antigravity-analyzer|--antigravity-implementer|--antigravity-reviewer|--antigravity-researcher|--antigravity-codebase)
+            set_agy_model_flag "$1" "${2:-}"
+            shift
+            ;;
+        --antigravity-orchestrator|--antigravity-orchestrator=*)
+            echo "There is no --antigravity-orchestrator: Antigravity skills have no model field. Pick the orchestrator model with /model or agy --model." >&2
+            exit 1
+            ;;
         --uninstall) UNINSTALL=true ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help)
-            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--uninstall [--dry-run]]"
+            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--antigravity-analyzer <name>] [--antigravity-implementer <name>] [--antigravity-reviewer <name>] [--antigravity-researcher <name>] [--antigravity-codebase <name>] [--uninstall [--dry-run]]"
             exit 0
             ;;
         *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all and optional --docs-root <path>)" >&2; exit 1 ;;
@@ -192,6 +240,17 @@ if $CURSOR_MODEL_FLAGS_USED; then
     fi
 fi
 
+if $AGY_MODEL_FLAGS_USED; then
+    if $UNINSTALL; then
+        echo "Model flags ($AGY_MODEL_FLAGS) cannot be used with --uninstall" >&2
+        exit 1
+    fi
+    if ! has_target antigravity; then
+        echo "Model flags ($AGY_MODEL_FLAGS) only apply to the antigravity target (got --target $TARGET)" >&2
+        exit 1
+    fi
+fi
+
 # ── Permanent model settings (Claude Code) ───────────────────────────────
 MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-models"
 # A pristine copy of each file generated for a setting: tells ours from a hand edit.
@@ -215,8 +274,26 @@ cursor_copy_unchanged() {
 # Repo default Cursor model for agent $1; nothing for an agent that follows the session model.
 cursor_default_model() {
     case "$1" in
-        rn-triage-analyzer|rn-implementer) echo "grok-4.7-medium" ;;
+        rn-triage-analyzer|rn-implementer|rn-codebase-analyzer) echo "grok-4.7-medium" ;;
         rn-standards-critic|rn-radar-researcher) echo "grok-4.7-high" ;;
+    esac
+}
+
+# Antigravity's settings. The uninstall compares against a reference install in an empty home:
+# the exported path lets that run write the same agents as this one.
+AGY_MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-antigravity-models"
+if $UNINSTALL; then
+    export AI_KIT_UNINSTALL_AGY_MODELS="$AGY_MODELS_FILE"
+else
+    AGY_MODELS_FILE="${AI_KIT_UNINSTALL_AGY_MODELS:-$AGY_MODELS_FILE}"
+fi
+
+# Repo default Antigravity model for agent $1; nothing for an agent that follows the session model.
+antigravity_default_model() {
+    case "$1" in
+        rn-triage-analyzer|rn-radar-researcher|rn-codebase-analyzer) echo "Gemini Neon (Medium)" ;;
+        rn-implementer) echo "Gemini Helium (High)" ;;
+        rn-standards-critic) echo "Gemini Carbon (Medium)" ;;
     esac
 }
 
@@ -245,7 +322,10 @@ UNINSTALL_HOOKS=(
 uninstall_extra() {
     local config docs_root dir copy
     uninstall_rn_triage_command
-    if has_target antigravity; then unlink_t3_antigravity_plugins; fi
+    if has_target antigravity; then
+        unlink_t3_antigravity_plugins
+        if [ -f "$AGY_MODELS_FILE" ]; then uninstall_remove "$AGY_MODELS_FILE"; fi
+    fi
     # Model copies and the saved choice must be removed even when the docs config
     # is already gone: the docs-config check below returns early.
     if has_target claude; then
@@ -965,6 +1045,61 @@ ensure_cursor_agent() {
     echo "${pad}Written copy with model: $model."
 }
 
+# The Antigravity counterparts of load/list/write/save_model_settings above.
+load_agy_model_settings() {
+    local key value
+    if [ ! -f "$AGY_MODELS_FILE" ]; then return 0; fi
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        if ! valid_agy_model "$value"; then
+            echo "    WARNING: ignoring '$key=$value' in $AGY_MODELS_FILE"
+            continue
+        fi
+        case "$key" in
+            analyzer|implementer|reviewer|researcher|codebase) printf -v "AGY_MODEL_$key" '%s' "$value" ;;
+        esac
+    done < "$AGY_MODELS_FILE"
+}
+
+list_agy_model_settings() {
+    local role var
+    for role in $AGY_MODEL_ROLES; do
+        var="AGY_MODEL_$role"
+        if [ -n "${!var}" ]; then echo "$role=${!var}"; fi
+    done
+}
+
+save_agy_model_settings() {
+    local role var settings
+    if ! $AGY_MODEL_FLAGS_USED; then return 0; fi
+    for role in $AGY_MODEL_ROLES; do
+        var="AGY_FLAG_$role"
+        if [ -n "${!var}" ]; then printf -v "AGY_MODEL_$role" '%s' "${!var#default}"; fi
+    done
+    settings="$(list_agy_model_settings)"
+    if [ -z "$settings" ]; then
+        rm -f "$AGY_MODELS_FILE"
+        return 0
+    fi
+    mkdir -p "$(dirname "$AGY_MODELS_FILE")"
+    printf '%s\n' "$settings" > "$AGY_MODELS_FILE"
+}
+
+# Print the description suffix that names the model of agent $1: the saved setting, else the repo
+# default. Nothing for `inherit` or an agent with neither. The wording follows Antigravity's own built-in agents.
+agy_model_instruction() {
+    local model=""
+    case "$1" in
+        rn-triage-analyzer) model="$AGY_MODEL_analyzer" ;;
+        rn-implementer) model="$AGY_MODEL_implementer" ;;
+        rn-standards-critic) model="$AGY_MODEL_reviewer" ;;
+        rn-radar-researcher) model="$AGY_MODEL_researcher" ;;
+        rn-codebase-analyzer) model="$AGY_MODEL_codebase" ;;
+    esac
+    if [ -z "$model" ]; then model="$(antigravity_default_model "$1")"; fi
+    if [ -z "$model" ] || [ "$model" = "inherit" ]; then return 0; fi
+    printf " For this agent, instead of defaulting to 'inherit', pass Model \"%s\" by default unless the user asks for a different model (if \"%s\" is not among invoke_subagent's Model choices, omit Model)." "$model" "$model"
+}
+
 # rn-implement for tools with no command files (Antigravity, Claude Desktop, Gemini.app): the command
 # body with the triage standard appended, so its "load react-native-triage" steps resolve. The
 # references sit in this skill's own folder, so their paths are rewritten.
@@ -1319,6 +1454,14 @@ PLUGIN_EOF
 # ──────────────────────────────────────────────────────────────────────────────
 install_antigravity() {
     local PLUGIN_DIR="$HOME/.gemini/config/plugins/react-native-principal"
+    local models
+
+    load_agy_model_settings
+    save_agy_model_settings
+    models="$(list_agy_model_settings)"
+    if [ -n "$models" ]; then
+        echo "==> [antigravity] Permanent models: ${models//$'\n'/, } (other roles: repo default)"
+    fi
 
     echo "==> [antigravity] Installing plugin at $PLUGIN_DIR..."
     mkdir -p "$PLUGIN_DIR/skills" "$PLUGIN_DIR/agents" "$PLUGIN_DIR/hooks"
@@ -1367,7 +1510,7 @@ PLUGIN_EOF
         local SUBAGENT="true"
         local READONLY_LINE=""
         local TOOLS=""
-        DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
+        DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")$(agy_model_instruction "$agent")
         case "$agent" in
             rn-principal)
                 MAIN_AGENT="true"

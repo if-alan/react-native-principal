@@ -151,7 +151,7 @@ Discovery:
 
 ### Brownfield
 
-Dispatch `agents/rn-codebase-analyzer.md`. One agent per route group or module when `scoped = false`. One agent when `scoped = true`. Pass absolute paths:
+Dispatch `agents/rn-codebase-analyzer.md`. One agent per route group or module when `scoped = false`. One agent when `scoped = true`. On Antigravity, pass the `Model` that the description of `rn-codebase-analyzer` names, and omit it if there is none or it is not among the choices of `invoke_subagent`. Pass absolute paths:
 
 - `stack_radar_path`
 - `product_path` (`{docs_dir}/PRODUCT.md` if it exists, else null)
