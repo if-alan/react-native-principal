@@ -2,7 +2,7 @@
 # Install the Principal React Native Engineer toolkit for Claude Code, Cursor, opencode, Antigravity,
 # Codex, Gemini CLI, Gemini.app upload zips, and Claude Desktop upload zips.
 # Codex, Gemini CLI, and Gemini.app get the skills and commands only (no sub-agents or hooks).
-# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--antigravity-analyzer <name>] [--antigravity-implementer <name>] [--antigravity-reviewer <name>] [--antigravity-researcher <name>] [--antigravity-codebase <name>] [--uninstall [--dry-run]]
+# Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--cursor-project <path>] [--antigravity-analyzer <name>] [--antigravity-implementer <name>] [--antigravity-reviewer <name>] [--antigravity-researcher <name>] [--antigravity-codebase <name>] [--uninstall [--dry-run]]
 # Works on any Mac/Linux machine. Idempotent — safe to run multiple times.
 #
 # --orchestrator / --analyzer / --implementer / --reviewer <haiku|sonnet|opus|default>  (Claude Code only)
@@ -16,6 +16,11 @@
 #   written as the `model:` of the ~/.cursor/agents copy; IDs: cursor-agent --list-models. `default`
 #   goes back to the repo default (cursor_default_model); `inherit` follows the session model.
 #   No orchestrator flag: pick that model in Cursor's model picker.
+#
+# --cursor-project <path>  (Cursor only)
+#   Also copy the rn agents into <path>/.cursor/agents/ (cursor-agent does not load the user folder),
+#   with the same models. With --uninstall, also removes the unedited ones there. In a git repo it
+#   hides them with a marked block in info/exclude (shared by all worktrees), never .gitignore.
 #
 # --antigravity-analyzer / --antigravity-implementer / --antigravity-reviewer / --antigravity-researcher /
 # --antigravity-codebase <"Gemini Name (Effort)"|inherit|default>  (Antigravity only)
@@ -51,6 +56,7 @@ TARGET="all"
 UNINSTALL=false
 DRY_RUN=false
 DOCS_ROOT_ARG=""
+CURSOR_PROJECT=""
 
 # Permanent model per role. FLAG_<role>: this run's flag. MODEL_<role>: the model to install.
 MODEL_ROLES="orchestrator analyzer implementer reviewer"
@@ -161,6 +167,15 @@ while [ $# -gt 0 ]; do
             set_cursor_model_flag "$1" "${2:-}"
             shift
             ;;
+        --cursor-project=*|--cursor-project)
+            if [ "$1" = "--cursor-project" ]; then
+                CURSOR_PROJECT="${2:-}"
+                shift
+            else
+                CURSOR_PROJECT="${1#*=}"
+            fi
+            [ -n "$CURSOR_PROJECT" ] || { echo "--cursor-project needs a path" >&2; exit 1; }
+            ;;
         --cursor-orchestrator|--cursor-orchestrator=*)
             echo "There is no --cursor-orchestrator: Cursor command files have no model field. Pick the orchestrator model in Cursor's model picker." >&2
             exit 1
@@ -177,7 +192,7 @@ while [ $# -gt 0 ]; do
         --uninstall) UNINSTALL=true ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help)
-            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--antigravity-analyzer <name>] [--antigravity-implementer <name>] [--antigravity-reviewer <name>] [--antigravity-researcher <name>] [--antigravity-codebase <name>] [--uninstall [--dry-run]]"
+            echo "Usage: bash install-react-native-principal.sh [--target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all] [--docs-root <path>] [--orchestrator <model>] [--analyzer <model>] [--implementer <model>] [--reviewer <model>] [--cursor-analyzer <id>] [--cursor-implementer <id>] [--cursor-reviewer <id>] [--cursor-project <path>] [--antigravity-analyzer <name>] [--antigravity-implementer <name>] [--antigravity-reviewer <name>] [--antigravity-researcher <name>] [--antigravity-codebase <name>] [--uninstall [--dry-run]]"
             exit 0
             ;;
         *) echo "Unknown option: $1 (use --target claude|claude-desktop|cursor|opencode|antigravity|codex|gemini|gemini-app|all and optional --docs-root <path>)" >&2; exit 1 ;;
@@ -251,6 +266,24 @@ if $AGY_MODEL_FLAGS_USED; then
     fi
 fi
 
+if [ -n "$CURSOR_PROJECT" ]; then
+    if ! has_target cursor; then
+        echo "--cursor-project only applies to the cursor target (got --target $TARGET)" >&2
+        exit 1
+    fi
+    if [ ! -d "$CURSOR_PROJECT" ]; then
+        echo "--cursor-project: not a directory: $CURSOR_PROJECT" >&2
+        exit 1
+    fi
+    CURSOR_PROJECT="$(CDPATH='' cd -- "$CURSOR_PROJECT" && pwd -P)"
+    for dir in "$HOME/.cursor/agents" "$(dirname "$0")/agents"; do
+        if [ "$CURSOR_PROJECT/.cursor/agents" -ef "$dir" ]; then
+            echo "--cursor-project: $CURSOR_PROJECT/.cursor/agents is $dir; pick a project folder." >&2
+            exit 1
+        fi
+    done
+fi
+
 # ── Permanent model settings (Claude Code) ───────────────────────────────
 MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-models"
 # A pristine copy of each file generated for a setting: tells ours from a hand edit.
@@ -265,10 +298,14 @@ model_copy_unchanged() {
 # the Claude file, and a Claude uninstall deletes that file.
 CURSOR_MODELS_FILE="$HOME/.config/ai-kit/react-native-principal-cursor-models"
 CURSOR_COPIES_DIR="$HOME/.config/ai-kit/react-native-principal-cursor-copies"
+# Records for --cursor-project copies, one folder per project path. Kept apart from the folder
+# above, which an uninstall empties.
+CURSOR_PROJECT_COPIES_DIR="$HOME/.config/ai-kit/react-native-principal-cursor-project-copies"
+CURSOR_AGENTS="rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher"
 
-# True when $2 is still exactly what was generated for agent file $1.
+# True when $2 is still exactly what was generated for agent file $1. $3 = records folder.
 cursor_copy_unchanged() {
-    [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$CURSOR_COPIES_DIR/$1" "$2"
+    [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "${3:-$CURSOR_COPIES_DIR}/$1" "$2"
 }
 
 # Repo default Cursor model for agent $1; nothing for an agent that follows the session model.
@@ -343,6 +380,7 @@ uninstall_extra() {
             rm -f "$CURSOR_COPIES_DIR"/*
             rmdir "$CURSOR_COPIES_DIR" 2>/dev/null || true
         fi
+        if [ -n "$CURSOR_PROJECT" ]; then uninstall_cursor_project; fi
     fi
     config="$(docs_config_file)"
     if uninstall_gone "$config"; then return 0; fi
@@ -365,6 +403,93 @@ uninstall_extra() {
     done
     uninstall_remove "$config"
     echo "    Docs in $docs_root are left untouched."
+}
+
+# The --cursor-project block in the repo's info/exclude, which all its worktrees share.
+EXCLUDE_BEGIN="# >>> react-native-principal"
+EXCLUDE_END="# <<< react-native-principal"
+EXCLUDE_PATTERN="**/.cursor/agents/rn-*"
+
+# Prints the info/exclude path for folder $1; fails when $1 is not in a git work tree.
+project_exclude_file() {
+    local path
+    [ "$(git -C "$1" rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] || return 1
+    path="$(git -C "$1" rev-parse --git-path info/exclude)" || return 1
+    case "$path" in
+        /*) echo "$path" ;;
+        *) echo "$1/$path" ;;
+    esac
+}
+
+add_project_exclude() {
+    local file tracked
+    if ! file="$(project_exclude_file "$CURSOR_PROJECT")"; then
+        echo "    Not a git repo: no exclude entry added."
+        return 0
+    fi
+    tracked="$(git -C "$CURSOR_PROJECT" ls-files -- '.cursor/agents/rn-*')"
+    if [ -n "$tracked" ]; then
+        echo "    The project tracks .cursor/agents/rn-* files: no exclude entry added."
+        return 0
+    fi
+    if [ -f "$file" ] && grep -qxF "$EXCLUDE_BEGIN" "$file"; then
+        echo "    Already hidden from git by $file, skipping."
+        return 0
+    fi
+    mkdir -p "$(dirname "$file")"
+    # Keep the block off an unterminated last line.
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then echo >> "$file"; fi
+    printf '%s\n' "$EXCLUDE_BEGIN" "$EXCLUDE_PATTERN" "$EXCLUDE_END" >> "$file"
+    echo "    Hidden from git: added $EXCLUDE_PATTERN to $file (shared by all worktrees)."
+}
+
+# Drop the block, unless another installed project (a worktree or subfolder) shares the file.
+remove_project_exclude() {
+    local file record other other_file rest
+    file="$(project_exclude_file "$CURSOR_PROJECT")" || return 0
+    [ -f "$file" ] || return 0
+    grep -qxF "$EXCLUDE_BEGIN" "$file" && grep -qxF "$EXCLUDE_END" "$file" || return 0
+    while IFS= read -r record; do
+        other="$(dirname "${record#"$CURSOR_PROJECT_COPIES_DIR"}")"
+        [ "$other" != "$CURSOR_PROJECT" ] && [ -f "$other/.cursor/agents/$(basename "$record")" ] || continue
+        other_file="$(project_exclude_file "$other")" || continue
+        if [ "$other_file" -ef "$file" ]; then
+            uninstall_keep "$file" "exclude block still used by $other"
+            return 0
+        fi
+    done < <(find "$CURSOR_PROJECT_COPIES_DIR" -type f -name 'rn-*.md' 2>/dev/null)
+    if $DRY_RUN; then
+        echo "    Would remove the react-native-principal block from $file"
+        return 0
+    fi
+    rest="$(mktemp)"
+    awk -v b="$EXCLUDE_BEGIN" -v e="$EXCLUDE_END" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$file" > "$rest"
+    cat "$rest" > "$file"
+    rm -f "$rest"
+    echo "    Removed the react-native-principal block from $file"
+}
+
+# Remove the --cursor-project copies that are still as written. Edited files and links are kept.
+uninstall_cursor_project() {
+    local records="$CURSOR_PROJECT_COPIES_DIR$CURSOR_PROJECT" agent name target dir
+    for agent in $CURSOR_AGENTS; do
+        name="$agent.md"
+        target="$CURSOR_PROJECT/.cursor/agents/$name"
+        if [ -e "$target" ] || [ -L "$target" ]; then
+            if ! cursor_copy_unchanged "$name" "$target" "$records"; then
+                uninstall_keep "$target" "edited, or not written by this installer"
+                continue
+            fi
+            uninstall_remove "$target"
+        fi
+        if ! $DRY_RUN; then rm -f "$records/$name"; fi
+    done
+    remove_project_exclude
+    if $DRY_RUN; then return 0; fi
+    dir="$records"
+    while [[ "$dir" == "$CURSOR_PROJECT_COPIES_DIR"* ]] && rmdir "$dir" 2>/dev/null; do
+        dir="$(dirname "$dir")"
+    done
 }
 
 # /rn-triage was the workflow command. It is now /rn-implement, and react-native-triage stays as the
@@ -1000,12 +1125,14 @@ save_cursor_model_settings() {
 # Install one Cursor agent ($1 = its name). The model is the saved setting, else the repo default.
 # Without one: the copy with no `model:` line. With one: a copy with that line. Our own unchanged
 # copy is replaced without a backup.
+# $3 / $4 = agents and records folders of a --cursor-project (default: the user-level ones).
 ensure_cursor_agent() {
     local name="$1.md"
     local pad="${2:-}"
     local source="$SCRIPT_DIR/agents/$name"
-    local target="$HOME/.cursor/agents/$name"
-    local record="$CURSOR_COPIES_DIR/$name"
+    local target="${3:-$HOME/.cursor/agents}/$name"
+    local records="${4:-$CURSOR_COPIES_DIR}"
+    local record="$records/$name"
     local model="" tmp
 
     case "$1" in
@@ -1016,9 +1143,18 @@ ensure_cursor_agent() {
     if [ -z "$model" ]; then model="$(cursor_default_model "$1")"; fi
 
     if [ -z "$model" ]; then
-        if cursor_copy_unchanged "$name" "$target"; then rm "$target"; fi
+        if cursor_copy_unchanged "$name" "$target" "$records" \
+            && ! without_model_line "$source" | cmp -s - "$target"; then
+            rm "$target"
+        fi
         ensure_agent_copy_without_model "$source" "$target" "$pad"
-        rm -f "$record"
+        # A project uninstall has only the record to go by.
+        if [ -n "${4:-}" ]; then
+            mkdir -p "$records"
+            cp "$target" "$record"
+        else
+            rm -f "$record"
+        fi
         return 0
     fi
 
@@ -1034,7 +1170,7 @@ ensure_cursor_agent() {
         rm -f "$tmp"
         echo "${pad}Already up to date (model: $model), skipping."
         return 0
-    elif [ -e "$target" ] && ! cursor_copy_unchanged "$name" "$target" \
+    elif [ -e "$target" ] && ! cursor_copy_unchanged "$name" "$target" "$records" \
         && ! without_model_line "$source" | cmp -s - "$target"; then
         local backup="${target}.bak-${STAMP}"
         echo "${pad}Backing up existing file/dir → $backup"
@@ -1043,6 +1179,27 @@ ensure_cursor_agent() {
     cp "$tmp" "$record"
     mv "$tmp" "$target"
     echo "${pad}Written copy with model: $model."
+}
+
+# The --cursor-project copies. Unlike the user folder, a link here is the project's own: back it up.
+install_cursor_project() {
+    local agents="$CURSOR_PROJECT/.cursor/agents"
+    local records="$CURSOR_PROJECT_COPIES_DIR$CURSOR_PROJECT"
+    local agent target
+
+    echo "==> [cursor] Installing project agents..."
+    mkdir -p "$agents"
+    for agent in $CURSOR_AGENTS; do
+        target="$agents/$agent.md"
+        echo "    → $target"
+        if [ -L "$target" ]; then
+            echo "      Backing up existing link → $target.bak-$STAMP"
+            mv "$target" "$target.bak-$STAMP"
+        fi
+        ensure_cursor_agent "$agent" "      " "$agents" "$records"
+    done
+    add_project_exclude
+    echo "    Re-run with --cursor-project after updating the toolkit or changing a model."
 }
 
 # The Antigravity counterparts of load/list/write/save_model_settings above.
@@ -1290,10 +1447,12 @@ install_cursor() {
 
     echo "==> [cursor] Installing agents..."
     mkdir -p "$CURSOR_DIR/agents"
-    for agent in rn-principal rn-triage-analyzer rn-implementer rn-codebase-analyzer rn-standards-critic rn-radar-researcher; do
+    for agent in $CURSOR_AGENTS; do
         echo "    → $CURSOR_DIR/agents/$agent.md"
         ensure_cursor_agent "$agent" "      "
     done
+
+    if [ -n "$CURSOR_PROJECT" ]; then install_cursor_project; fi
 
     echo "==> [cursor] Installing commands..."
     mkdir -p "$CURSOR_DIR/commands"

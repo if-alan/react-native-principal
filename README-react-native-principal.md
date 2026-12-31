@@ -480,7 +480,16 @@ bash react-native-principal/install-react-native-principal.sh --target cursor --
 - The choice is saved in `~/.config/ai-kit/react-native-principal-cursor-models`, separate from the Claude setting. Later runs reuse it. `--target all` accepts Claude and Cursor flags together.
 - A copy you edited by hand is backed up before it is replaced. `--uninstall` removes the unedited copies (also ones from an older installer) and the saved choice, and keeps edited ones.
 - Per [Cursor's sub-agent docs](https://cursor.com/docs/subagents), a model that is blocked or unavailable falls back to another one without an error, and the agent that launches a sub-agent may name a different model.
-- The Cursor CLI may not use these settings. `cursor-agent` 2026.12.15 did not load sub-agents from `~/.cursor/agents/` at all, only from a project's `.cursor/agents/`. Cursor's docs say the editor loads the user folder; that was not tested here.
+- The Cursor CLI does not load the user folder: `cursor-agent` 2026.12.15 offers sub-agents from a project's `.cursor/agents/` but not from `~/.cursor/agents/`. Cursor's docs say the editor loads the user folder; that was not tested here. For the CLI, use `--cursor-project`:
+
+```bash
+bash react-native-principal/install-react-native-principal.sh --target cursor --cursor-project ~/code/my-app
+bash react-native-principal/install-react-native-principal.sh --target cursor --cursor-project ~/code/my-app --uninstall --dry-run
+```
+
+- It also copies the six agents into `<path>/.cursor/agents/`, with the same models. Re-run it for each project after `git pull` or a model change. A file you edited is backed up before it is replaced.
+- With `--uninstall`, it removes the unedited project copies **and** the normal uninstall for the target runs too. Preview with `--dry-run`.
+- In a git repo, the installer hides the copies by adding a marked `**/.cursor/agents/rn-*` block to the file printed by `git rev-parse --git-path info/exclude`, never `.gitignore`. It adds nothing outside git or when the project already tracks such files. All worktrees share that file, so `--uninstall` keeps the block while another installed worktree or subfolder of the repo still has copies.
 
 #### Antigravity models
 
