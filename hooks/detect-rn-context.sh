@@ -66,13 +66,17 @@ else
     if command -v jq &>/dev/null; then
         if [ "$DIALECT" = "antigravity" ]; then
             INV_NUM=$(printf '%s' "$INPUT" | jq -r '.invocationNum // 0' 2>/dev/null || echo "0")
+            INV_NUM="${INV_NUM//$'\r'/}"
             if [ "$INV_NUM" != "0" ]; then
                 noop_exit
             fi
         fi
         PROMPT=$(printf '%s' "$INPUT" | jq -r '.lastUserInput // .prompt // .userMessage // .message // ""' 2>/dev/null || true)
+        PROMPT="${PROMPT//$'\r'/}"
         HOOK_EVENT=$(printf '%s' "$INPUT" | jq -r '.hook_event_name // ""' 2>/dev/null || true)
+        HOOK_EVENT="${HOOK_EVENT//$'\r'/}"
         CWD_VAL=$(printf '%s' "$INPUT" | jq -r '.cwd // ""' 2>/dev/null || true)
+        CWD_VAL="${CWD_VAL//$'\r'/}"
     else
         if [ "$DIALECT" = "antigravity" ]; then
             noop_exit
@@ -221,6 +225,7 @@ if [ "$IS_RN_PROJECT" = false ] && [ -n "$CWD_VAL" ]; then
 fi
 if [ "$IS_RN_PROJECT" = false ] && [ -n "$INPUT" ] && command -v jq &>/dev/null; then
     while IFS= read -r root; do
+        root="${root//$'\r'/}"
         [ -n "$root" ] || continue
         inspect_start "$root"
         if [ "$IS_RN_PROJECT" = true ]; then
@@ -349,7 +354,9 @@ if [ -n "$RADAR_FILE" ]; then
     LAST_REVIEWED=""
     INTERVAL=90
     LAST_REVIEWED=$(awk '/last_reviewed:/{sub(/.*last_reviewed:[[:space:]]*/, ""); gsub(/["'\'']/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit}' "$RADAR_FILE" || true)
+    LAST_REVIEWED="${LAST_REVIEWED//$'\r'/}"
     INTERVAL=$(awk '/review_interval_days:/{sub(/.*review_interval_days:[[:space:]]*/, ""); gsub(/["'\'']/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit}' "$RADAR_FILE" || true)
+    INTERVAL="${INTERVAL//$'\r'/}"
     INTERVAL=${INTERVAL:-90}
 
     if [ -n "$LAST_REVIEWED" ]; then

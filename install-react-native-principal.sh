@@ -591,6 +591,79 @@ uninstall_held() {
     return 1
 }
 
+# Windows platform helpers (identical in every installer so each folder stays self-contained).
+is_windows() {
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*) return 0 ;;
+    esac
+    return 1
+}
+
+make_dir_link() {
+    local source="$1" target="$2"
+    if is_windows; then
+        MSYS_NO_PATHCONV=1 cmd.exe /c mklink /J "$(cygpath -w "$target")" "$(cygpath -w "$source")" >/dev/null
+    else
+        ln -s "$source" "$target"
+    fi
+}
+
+managed_copy_record() {
+    case "$1" in
+        "$HOME/"*) printf '%s/.config/ai-kit/managed-copies/%s\n' "$HOME" "${1#"$HOME"/}" ;;
+    esac
+}
+
+write_windows_hook_wrapper() {
+    local sh_path="$1"
+    local cmd_path="${sh_path%.sh}.cmd"
+    printf '%s\r\n' \
+        '@echo off' \
+        'setlocal' \
+        'set "B="' \
+        'if exist "%ProgramFiles%\Git\bin\bash.exe" set "B=%ProgramFiles%\Git\bin\bash.exe"' \
+        'if not defined B if exist "%ProgramFiles(x86)%\Git\bin\bash.exe" set "B=%ProgramFiles(x86)%\Git\bin\bash.exe"' \
+        'if not defined B if exist "%LocalAppData%\Programs\Git\bin\bash.exe" set "B=%LocalAppData%\Programs\Git\bin\bash.exe"' \
+        'if not defined B if exist "%UserProfile%\scoop\apps\git\current\bin\bash.exe" set "B=%UserProfile%\scoop\apps\git\current\bin\bash.exe"' \
+        'if not defined B for /f "delims=" %%G in ('"'"'where git.exe 2^>nul'"'"') do if not defined B if exist "%%~dpG..\bin\bash.exe" set "B=%%~dpG..\bin\bash.exe"' \
+        'if not defined B (' \
+        '    if "%~1"=="--antigravity" echo {}' \
+        '    exit /b 0' \
+        ')' \
+        '"%B%" "%~dpn0.sh" %*' \
+        'exit /b %ERRORLEVEL%' > "$cmd_path"
+}
+
+has_zip_tool() {
+    command -v zip >/dev/null 2>&1 || { is_windows && command -v powershell.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; }
+}
+
+create_zip_dotnet() {
+    local src_dir="$1" dest_zip="$2" prefix="${3:-}"
+    AI_KIT_ZIP_SRC="$(cygpath -w "$src_dir")" \
+    AI_KIT_ZIP_DST="$(cygpath -w "$dest_zip")" \
+    AI_KIT_ZIP_PFX="$prefix" \
+    powershell.exe -NoProfile -NonInteractive -Command '
+        $ErrorActionPreference = "Stop"
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $src = (Get-Item -LiteralPath $env:AI_KIT_ZIP_SRC).FullName.TrimEnd("\")
+        $dst = $env:AI_KIT_ZIP_DST
+        $pfx = $env:AI_KIT_ZIP_PFX
+        $zip = [System.IO.Compression.ZipFile]::Open($dst, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($f in Get-ChildItem -LiteralPath $src -Recurse -File -Force) {
+                $rel = $f.FullName.Substring($src.Length + 1) -replace "\\", "/"
+                if ($rel -match "(^|/)(\.DS_Store|__MACOSX(/|$))") { continue }
+                $entry = if ($pfx) { "$pfx/$rel" } else { $rel }
+                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $entry, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            }
+        } finally {
+            $zip.Dispose()
+        }
+    '
+}
+
 # T3 Code runs Antigravity with its own profile, which reads plugins only from <profile>/config/plugins.
 # Identical in every installer that writes Antigravity plugins.
 T3_AGY_PROFILES="$HOME/.t3/userdata/providers/antigravity"
@@ -605,12 +678,13 @@ link_t3_antigravity_plugins() {
         config="${profile%/}/config"
         [ -d "$config" ] || continue
         plugins="$config/plugins"
-        if [ -L "$plugins" ] && [ "$(readlink "$plugins")" = "$T3_AGY_PLUGINS_SRC" ]; then
+        if [ -L "$plugins" ] && { [ "$(readlink "$plugins")" = "$T3_AGY_PLUGINS_SRC" ] || [ "$plugins" -ef "$T3_AGY_PLUGINS_SRC" ]; }; then
             echo "    T3 Code profile already linked: $plugins"
         elif [ -e "$plugins" ] || [ -L "$plugins" ]; then
             echo "    WARNING: $plugins exists and does not link to $T3_AGY_PLUGINS_SRC. Left unchanged."
         else
-            ln -s "$T3_AGY_PLUGINS_SRC" "$plugins"
+            mkdir -p "$T3_AGY_PLUGINS_SRC"
+            make_dir_link "$T3_AGY_PLUGINS_SRC" "$plugins"
             echo "    Linked T3 Code profile plugins: $plugins → $T3_AGY_PLUGINS_SRC"
         fi
     done
@@ -633,7 +707,7 @@ unlink_t3_antigravity_plugins() {
     [ -d "$T3_AGY_PROFILES" ] || return 0
     for profile in "$T3_AGY_PROFILES"/*/; do
         plugins="${profile%/}/config/plugins"
-        if [ ! -L "$plugins" ] || [ "$(readlink "$plugins")" != "$T3_AGY_PLUGINS_SRC" ]; then continue; fi
+        if [ ! -L "$plugins" ] || { [ "$(readlink "$plugins")" != "$T3_AGY_PLUGINS_SRC" ] && [ ! "$plugins" -ef "$T3_AGY_PLUGINS_SRC" ]; }; then continue; fi
         if uninstall_gone "$plugins"; then continue; fi
         if t3_plugins_in_use; then
             uninstall_keep "$plugins" "other ai-kit plugins still use the shared plugin folder"
@@ -695,6 +769,8 @@ uninstall_edit_json() {
         echo "    WARNING: could not parse $file. Remove $what from it by hand, then re-run."
         return 1
     fi
+    before="${before//$'\r'/}"
+    after="${after//$'\r'/}"
     if [ "$before" = "$after" ]; then return 0; fi
     UNINSTALL_REMOVED=$((UNINSTALL_REMOVED + 1))
     if $DRY_RUN; then
@@ -708,9 +784,10 @@ uninstall_edit_json() {
     echo "    Removed $what from $file (backup: $backup)"
 }
 
-# Drop hook entries whose command runs $v, in Claude (nested) and Cursor (flat) layouts.
+# Drop hook entries whose command runs $v (or its Windows .cmd wrapper), in Claude (nested) and Cursor (flat) layouts.
 UNINSTALL_HOOK_FILTER='
-    def mine: ((.command? // "") | tostring | contains($v));
+    def norm: ((.command? // "") | tostring | gsub("\\\\"; "/"));
+    def mine: (norm | contains($v) or (($v | endswith(".sh")) and contains($v | sub("\\.sh$"; ".cmd"))));
     def clean:
         if type == "array" then
             map(select(mine | not)
@@ -740,10 +817,28 @@ uninstall_same_file() {
     LC_ALL=C sed "s|$UNINSTALL_REF|$home_escaped|g" "$1" | cmp -s - "$2"
 }
 
+uninstall_cleanup_managed_record() {
+    local record="$HOME/.config/ai-kit/managed-copies/$1" dir
+    [ -f "$record" ] || return 0
+    if ! $DRY_RUN; then
+        rm -f "$record"
+        dir="$(dirname "$record")"
+        while [ "$dir" != "$HOME/.config/ai-kit" ] && [ "$dir" != "$HOME" ] && [ "$dir" != "/" ]; do
+            rmdir "$dir" 2>/dev/null || break
+            dir="$(dirname "$dir")"
+        done
+    fi
+}
+
 # Remove one path (relative to HOME) if it is still what this installer creates.
 uninstall_path() {
-    local ref="$UNINSTALL_REF/$1" real="$HOME/$1" link
-    if uninstall_gone "$real"; then return 0; fi
+    local ref="$UNINSTALL_REF/$1" real="$HOME/$1" record="$HOME/.config/ai-kit/managed-copies/$1" link
+    if uninstall_gone "$real"; then
+        if [ ! -e "$real" ] && [ ! -L "$real" ]; then
+            uninstall_cleanup_managed_record "$1"
+        fi
+        return 0
+    fi
     # Optional hook: true when another installer still needs this path (it reports why).
     if declare -F uninstall_held >/dev/null && uninstall_held "$1"; then return 0; fi
     if printf '%s' "$UNINSTALL_PROTECTED" | grep -qxF -- "$1"; then
@@ -759,8 +854,9 @@ uninstall_path() {
         fi
     elif [ -L "$ref" ]; then
         uninstall_keep "$real" "not a link created by this installer"
-    elif [ -f "$real" ] && uninstall_same_file "$ref" "$real"; then
+    elif [ -f "$real" ] && { uninstall_same_file "$ref" "$real" || { [ -f "$record" ] && cmp -s "$record" "$real"; }; }; then
         uninstall_remove "$real"
+        uninstall_cleanup_managed_record "$1"
     else
         uninstall_keep "$real" "differs from what this installer writes"
     fi
@@ -768,16 +864,27 @@ uninstall_path() {
 
 # ~/.agents/skills is shared by several tools: keep the link while another one uses it.
 uninstall_agents_skill() {
-    local name source dir user
+    local name source dir user record
     name="$(basename "$1")"
-    source="$(readlink "$UNINSTALL_REF/$1")"
+    source="$(readlink "$UNINSTALL_REF/$1" 2>/dev/null || true)"
+    if [ -z "$source" ]; then
+        uninstall_path "$1"
+        return 0
+    fi
     for dir in $UNINSTALL_AGENTS_USERS; do
         case "$dir" in
-            */prompts) user="$HOME/$dir/$name.md" ;;
-            *) user="$HOME/$dir/$name" ;;
+            */prompts) user="$HOME/$dir/$name.md"; record="$HOME/.config/ai-kit/managed-copies/$dir/$name.md" ;;
+            *) user="$HOME/$dir/$name"; record="" ;;
         esac
-        if uninstall_gone "$user" || [ ! -L "$user" ]; then continue; fi
-        if [ "$user" -ef "$source" ] || [ "$user" -ef "$source/SKILL.md" ]; then
+        if uninstall_gone "$user"; then continue; fi
+        if [ -L "$user" ]; then
+            if [ "$user" -ef "$source" ] || [ "$user" -ef "$source/SKILL.md" ]; then
+                if ! uninstall_gone "$HOME/$1"; then
+                    uninstall_keep "$HOME/$1" "still used by ~/$dir"
+                fi
+                return 0
+            fi
+        elif [ -n "$record" ] && [ -f "$user" ] && { cmp -s "$user" "$source/SKILL.md" || { [ -f "$record" ] && cmp -s "$record" "$user"; }; }; then
             if ! uninstall_gone "$HOME/$1"; then
                 uninstall_keep "$HOME/$1" "still used by ~/$dir"
             fi
@@ -819,17 +926,21 @@ run_uninstall() {
     for spec in ${UNINSTALL_HOOKS[@]+"${UNINSTALL_HOOKS[@]}"}; do
         config="${spec%%|*}"
         script="${spec#*|}"
-        if [ ! -f "$UNINSTALL_REF/$config" ] || ! grep -qF -- "$script" "$HOME/$config" 2>/dev/null; then
+        if [ ! -f "$UNINSTALL_REF/$config" ] || ! grep -qF -- "$(basename "${script%.sh}")" "$HOME/$config" 2>/dev/null; then
             continue
         fi
         if ! uninstall_edit_json "$HOME/$config" "the $(basename "$script") hook" "$script" "$UNINSTALL_HOOK_FILTER"; then
             UNINSTALL_PROTECTED="$UNINSTALL_PROTECTED$script"$'\n'
+            case "$script" in
+                *.sh) UNINSTALL_PROTECTED="$UNINSTALL_PROTECTED${script%.sh}.cmd"$'\n' ;;
+            esac
         fi
     done
 
     while IFS= read -r rel; do
         case "$rel" in
             .claude/settings.json|.cursor/hooks.json|.cursor/sandbox.json) ;; # shared configs
+            .config/ai-kit/managed-copies/*) ;;                               # handled with its target
             .agents/skills/*|.gemini/config/plugins/*/plugin.json) ;;         # handled below
             *) uninstall_path "$rel" ;;
         esac
@@ -900,14 +1011,18 @@ require_jq_warn() {
     if ! command -v jq &>/dev/null; then
         echo ""
         echo "WARNING: jq is not installed. Cannot auto-update $1."
-        echo "Install jq (brew install jq / apt install jq) and re-run, or add the entry manually."
+        if is_windows; then
+            echo "Install jq (winget install jqlang.jq) and re-run, or add the entry manually."
+        else
+            echo "Install jq (brew install jq / apt install jq) and re-run, or add the entry manually."
+        fi
         return 1
     fi
     return 0
 }
 
-# Idempotently symlink source → target. $3 = indent for output.
-# (Identical in every installer on purpose — each folder stays self-contained.)
+# Idempotently symlink source → target (on Windows: junction for dirs, managed copy for files).
+# $3 = indent for output. (Identical in every installer on purpose — each folder stays self-contained.)
 ensure_symlink() {
     local source="$1"
     local target="$2"
@@ -917,24 +1032,67 @@ ensure_symlink() {
 
     mkdir -p "$parent"
 
-    # Already the correct symlink — skip.
+    if is_windows && [ ! -d "$source" ]; then
+        local record
+        record="$(managed_copy_record "$target")"
+        if [ -f "$target" ] && [ ! -L "$target" ]; then
+            if cmp -s "$source" "$target"; then
+                if [ -n "$record" ] && { [ ! -f "$record" ] || ! cmp -s "$source" "$record"; }; then
+                    mkdir -p "$(dirname "$record")"
+                    cp "$source" "$record"
+                fi
+                echo "${pad}Already up to date, skipping."
+                return 0
+            fi
+            if [ -n "$record" ] && [ -f "$record" ] && cmp -s "$record" "$target"; then
+                cp "$source" "$target"
+                cp "$source" "$record"
+                echo "${pad}Updated managed copy."
+                return 0
+            fi
+            local backup="${target}.bak-${STAMP}"
+            echo "${pad}Backing up existing file → $backup"
+            mv "$target" "$backup"
+        elif [ -L "$target" ]; then
+            echo "${pad}Replacing existing symlink ($(readlink "$target"))."
+            rm -f "$target"
+        elif [ -e "$target" ]; then
+            local backup="${target}.bak-${STAMP}"
+            echo "${pad}Backing up existing file/dir → $backup"
+            mv "$target" "$backup"
+        fi
+        cp "$source" "$target"
+        if [ -n "$record" ]; then
+            mkdir -p "$(dirname "$record")"
+            cp "$source" "$record"
+        fi
+        echo "${pad}Copied (managed)."
+        return 0
+    fi
+
+    # Already the correct symlink/junction — skip.
     if [ -L "$target" ]; then
         local current
         current="$(readlink "$target")"
-        if [ "$current" = "$source" ]; then
+        if [ "$current" = "$source" ] || { [ -e "$source" ] && [ "$target" -ef "$source" ]; }; then
             echo "${pad}Already linked correctly, skipping."
             return 0
         fi
         echo "${pad}Replacing existing symlink ($current)."
-        rm "$target"
+        rm -f "$target"
     elif [ -e "$target" ]; then
         local backup="${target}.bak-${STAMP}"
         echo "${pad}Backing up existing file/dir → $backup"
         mv "$target" "$backup"
     fi
 
-    ln -s "$source" "$target"
-    echo "${pad}Linked."
+    if is_windows; then
+        make_dir_link "$source" "$target"
+        echo "${pad}Linked (junction)."
+    else
+        ln -s "$source" "$target"
+        echo "${pad}Linked."
+    fi
 }
 
 # Print a file's content minus its leading YAML frontmatter block.
@@ -1067,7 +1225,8 @@ ensure_claude_file() {
         rm -f "$tmp"
         echo "${pad}Already up to date (model: $model), skipping."
         return 0
-    elif [ -e "$target" ] && ! model_copy_unchanged "$rel" "$target"; then
+    elif [ -e "$target" ] && ! model_copy_unchanged "$rel" "$target" \
+        && ! { local mrec; mrec="$(managed_copy_record "$target")"; [ -n "$mrec" ] && [ -f "$mrec" ] && cmp -s "$mrec" "$target"; }; then
         local backup="${target}.bak-${STAMP}"
         echo "${pad}Backing up existing file/dir → $backup"
         mv "$target" "$backup"
@@ -1300,7 +1459,7 @@ write_claude_desktop_skill_zip() {
         echo "      ERROR: skill directory '$base' must be named '$name' (Claude requires the folder name to match SKILL.md)." >&2
         exit 1
     fi
-    if ! command -v zip >/dev/null 2>&1; then
+    if ! has_zip_tool; then
         echo "      WARNING: zip is missing. Zip the folder '$name' from its parent so the archive contains $name/SKILL.md."
         echo "      Source folder: $source_dir"
         return 0
@@ -1308,10 +1467,14 @@ write_claude_desktop_skill_zip() {
     mkdir -p "$CLAUDE_DESKTOP_UPLOADS_DIR"
     local tmp="${dest}.tmp-${STAMP}"
     rm -f "$tmp"
-    (
-        cd "$(dirname "$source_dir")" || exit 1
-        zip -qr -X "$tmp" "$name" -x '*.DS_Store' -x '*/.DS_Store' -x '__MACOSX/*' -x '*/__MACOSX/*'
-    )
+    if command -v zip >/dev/null 2>&1; then
+        (
+            cd "$(dirname "$source_dir")" || exit 1
+            zip -qr -X "$tmp" "$name" -x '*.DS_Store' -x '*/.DS_Store' -x '__MACOSX/*' -x '*/__MACOSX/*'
+        )
+    else
+        create_zip_dotnet "$source_dir" "$tmp" "$name"
+    fi
     if [ -f "$dest" ]; then
         local extracted
         extracted="$(mktemp -d "${TMPDIR:-/tmp}/claude-desktop-zip.XXXXXX")"
@@ -1394,14 +1557,17 @@ install_claude() {
     fi
 
     local HOOK_CMD="$CLAUDE_DIR/scripts/detect-rn-context.sh"
-    local HOOK_ENTRY="{\"type\":\"command\",\"command\":\"$HOOK_CMD\",\"timeout\":5}"
+    case "$HOOK_CMD" in
+        *" "*) HOOK_CMD="\"$HOOK_CMD\"" ;;
+    esac
 
     if jq -e ".hooks.UserPromptSubmit[0].hooks[]? | select(.command | contains(\"detect-rn-context\"))" \
         "$SETTINGS_FILE" >/dev/null 2>&1; then
         echo "    Hook already exists, skipping."
     else
         local UPDATED
-        UPDATED=$(jq --argjson hook "$HOOK_ENTRY" '
+        UPDATED=$(jq --arg cmd "$HOOK_CMD" '
+            {"type":"command","command":$cmd,"timeout":5} as $hook |
             if .hooks.UserPromptSubmit then
                 .hooks.UserPromptSubmit[0].hooks += [$hook]
             else
@@ -1409,7 +1575,8 @@ install_claude() {
                 .hooks.UserPromptSubmit = [{"hooks": [$hook]}]
             end
         ' "$SETTINGS_FILE")
-        echo "$UPDATED" > "$SETTINGS_FILE"
+        UPDATED="${UPDATED//$'\r'/}"
+        printf '%s\n' "$UPDATED" > "$SETTINGS_FILE"
         echo "    Hook added to settings.json."
     fi
 }
@@ -1465,6 +1632,13 @@ install_cursor() {
     mkdir -p "$CURSOR_DIR/hooks"
     cp "$SCRIPT_DIR/hooks/detect-rn-context.sh" "$CURSOR_DIR/hooks/detect-rn-context-rn.sh"
     chmod +x "$CURSOR_DIR/hooks/detect-rn-context-rn.sh"
+    local HOOK_CMD="$CURSOR_DIR/hooks/detect-rn-context-rn.sh --json"
+    if is_windows; then
+        write_windows_hook_wrapper "$CURSOR_DIR/hooks/detect-rn-context-rn.sh"
+        local HOOK_WIN
+        HOOK_WIN="$(cygpath -w "$CURSOR_DIR/hooks/detect-rn-context-rn.cmd")"
+        HOOK_CMD="& '${HOOK_WIN//\'/\'\'}' --json"
+    fi
     echo "    Done: $CURSOR_DIR/hooks/detect-rn-context-rn.sh"
 
     echo "==> [cursor] Updating hooks.json..."
@@ -1475,23 +1649,23 @@ install_cursor() {
 
     if ! require_jq_warn "$HOOKS_FILE"; then
         echo "Manually add to ~/.cursor/hooks.json under hooks.sessionStart:"
-        echo "  {\"command\": \"$CURSOR_DIR/hooks/detect-rn-context-rn.sh --json\"}"
+        echo "  {\"command\": \"$HOOK_CMD\"}"
         echo "Remove any beforeSubmitPrompt entry whose command contains detect-rn-context-rn."
         return 0
     fi
 
-    local HOOK_CMD="$CURSOR_DIR/hooks/detect-rn-context-rn.sh --json"
     local UPDATED
     UPDATED=$(jq --arg cmd "$HOOK_CMD" '
         if .hooks.beforeSubmitPrompt then
             .hooks.beforeSubmitPrompt |= map(select((.command // "") | contains("detect-rn-context-rn") | not))
         else . end
         | if ((.hooks.sessionStart // []) | map(.command // "") | any(contains("detect-rn-context-rn")))
-          then .
+          then .hooks.sessionStart |= map(if ((.command // "") | contains("detect-rn-context-rn")) then .command = $cmd else . end)
           else .hooks.sessionStart = ((.hooks.sessionStart // []) + [{"command": $cmd}])
           end
     ' "$HOOKS_FILE")
-    echo "$UPDATED" > "$HOOKS_FILE"
+    UPDATED="${UPDATED//$'\r'/}"
+    printf '%s\n' "$UPDATED" > "$HOOKS_FILE"
     echo "    Hook registered under hooks.sessionStart."
 }
 
@@ -1528,6 +1702,7 @@ install_opencode() {
         local MODE="subagent"
         local PERMS=""
         DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
+        DESC="${DESC//$'\r'/}"
         if [ "$agent" = "rn-principal" ]; then
             MODE="primary"
         fi
@@ -1563,6 +1738,7 @@ install_opencode() {
         local DEST="$OC_DIR/commands/$cmd.md"
         local DESC=""
         DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
+        DESC="${DESC//$'\r'/}"
         {
             printf -- '---\ndescription: %s\n---\n\n' "$DESC"
             body_of "$SRC"
@@ -1669,7 +1845,8 @@ PLUGIN_EOF
         local SUBAGENT="true"
         local READONLY_LINE=""
         local TOOLS=""
-        DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")$(agy_model_instruction "$agent")
+        DESC=$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$SRC")
+        DESC="${DESC//$'\r'/}$(agy_model_instruction "$agent")"
         case "$agent" in
             rn-principal)
                 MAIN_AGENT="true"
@@ -1708,13 +1885,18 @@ PLUGIN_EOF
     echo "==> [antigravity] Installing PreInvocation hook..."
     cp "$SCRIPT_DIR/hooks/detect-rn-context.sh" "$PLUGIN_DIR/hooks/detect-rn-context.sh"
     chmod +x "$PLUGIN_DIR/hooks/detect-rn-context.sh"
-    cat > "$PLUGIN_DIR/hooks.json" << 'HOOKS_EOF'
+    local AGY_HOOK_CMD="./hooks/detect-rn-context.sh --antigravity"
+    if is_windows; then
+        write_windows_hook_wrapper "$PLUGIN_DIR/hooks/detect-rn-context.sh"
+        AGY_HOOK_CMD='hooks\\detect-rn-context.cmd --antigravity'
+    fi
+    cat > "$PLUGIN_DIR/hooks.json" << HOOKS_EOF
 {
   "detect-rn-context": {
     "PreInvocation": [
       {
         "type": "command",
-        "command": "./hooks/detect-rn-context.sh --antigravity",
+        "command": "$AGY_HOOK_CMD",
         "timeout": 5
       }
     ]
@@ -1746,6 +1928,22 @@ expand_docs_path() {
     case "$p" in
         "~") p="$HOME" ;;
         "~/"*) p="$HOME/${p#~/}" ;;
+    esac
+    case "$p" in
+        [A-Za-z]:\\*|[A-Za-z]:/*)
+            if command -v cygpath >/dev/null 2>&1; then
+                p="$(cygpath -u "$p")"
+            else
+                local drive="${p%%:*}" rest="${p#*:}"
+                drive="$(printf '%s' "$drive" | tr '[:upper:]' '[:lower:]')"
+                p="/$drive${rest//\\//}"
+            fi
+            ;;
+        \\\\*)
+            if command -v cygpath >/dev/null 2>&1; then
+                p="$(cygpath -u "$p")"
+            fi
+            ;;
     esac
     case "$p" in
         /*) ;;
@@ -1833,6 +2031,7 @@ apply_docs_permissions() {
                 .permissions.additionalDirectories =
                     ((.permissions.additionalDirectories // []) + [$path] | unique)
             ' "$settings")"; then
+                updated="${updated//$'\r'/}"
                 printf '%s\n' "$updated" > "$settings"
                 echo "    Claude: additionalDirectories includes $path"
             else
@@ -1857,10 +2056,12 @@ apply_docs_permissions() {
                 .additionalReadwritePaths = ((.additionalReadwritePaths // []) + [$path] | unique)
                 | if .type == null then .type = "workspace_readwrite" else . end
             ' "$sandbox")"; then
+                updated="${updated//$'\r'/}"
                 printf '%s\n' "$updated" > "$sandbox"
                 echo "    Cursor: additionalReadwritePaths includes $path"
                 local sandbox_type
                 sandbox_type="$(jq -r '.type // "workspace_readwrite"' "$sandbox")"
+                sandbox_type="${sandbox_type//$'\r'/}"
                 if [ "$sandbox_type" != "workspace_readwrite" ]; then
                     echo "    WARNING: sandbox.json type is '$sandbox_type'. additionalReadwritePaths applies when type is workspace_readwrite."
                 fi
@@ -1979,6 +2180,7 @@ install_gemini_command() {
     local description tmp
 
     description="$(awk '/^description:/{sub(/^description:[[:space:]]*/, ""); print; exit}' "$source")"
+    description="${description//$'\r'/}"
     description="${description//\'/}"
 
     mkdir -p "$GEMINI_COMMANDS_DIR"
@@ -2004,17 +2206,21 @@ write_gemini_app_upload_zip() {
     local source_dir="$2"
     local dest="$GEMINI_APP_UPLOADS_DIR/$name.zip"
     local tmp
-    if ! command -v zip >/dev/null 2>&1; then
+    if ! has_zip_tool; then
         echo "      WARNING: zip is missing. Upload this folder instead: $source_dir"
         return 0
     fi
     mkdir -p "$GEMINI_APP_UPLOADS_DIR"
     tmp="${dest}.tmp-${STAMP}"
     rm -f "$tmp"
-    (
-        cd "$source_dir" || exit 1
-        zip -qr -X "$tmp" . -x '*.DS_Store' -x '__MACOSX/*'
-    )
+    if command -v zip >/dev/null 2>&1; then
+        (
+            cd "$source_dir" || exit 1
+            zip -qr -X "$tmp" . -x '*.DS_Store' -x '__MACOSX/*'
+        )
+    else
+        create_zip_dotnet "$source_dir" "$tmp" ""
+    fi
     mv "$tmp" "$dest"
     echo "      Upload zip → $dest"
 }

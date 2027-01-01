@@ -97,9 +97,34 @@ emit() {
     printf '%s=%s\n' "$1" "$2"
 }
 
+# Convert Windows drive/UNC paths (C:\..., C:/..., \\server\...) to POSIX for Git Bash.
+to_posix_path() {
+    local p="$1"
+    case "$p" in
+        [A-Za-z]:\\*|[A-Za-z]:/*)
+            if command -v cygpath >/dev/null 2>&1; then
+                cygpath -u "$p"
+                return
+            fi
+            local drive="${p%%:*}" rest="${p#*:}"
+            drive="$(printf '%s' "$drive" | tr '[:upper:]' '[:lower:]')"
+            printf '/%s%s\n' "$drive" "${rest//\\//}"
+            return
+            ;;
+        \\\\*)
+            if command -v cygpath >/dev/null 2>&1; then
+                cygpath -u "$p"
+                return
+            fi
+            ;;
+    esac
+    printf '%s\n' "$p"
+}
+
 # Lexical cleanup of an absolute path. The path does not have to exist.
 normalize_path() {
-    local input="$1"
+    local input
+    input="$(to_posix_path "$1")"
     local part result=""
     local IFS=/
     for part in $input; do
@@ -140,6 +165,7 @@ expand_user_path() {
             p="$HOME/${p#~/}"
             ;;
     esac
+    p="$(to_posix_path "$p")"
     case "$p" in
         /*)
             ;;
